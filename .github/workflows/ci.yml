@@ -47,6 +47,17 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: ./gradlew :app:phoneDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      # Причина падения — сразу в логе, без скачивания отчета.
+      - if: failure()
+        run: |
+          python3 - <<'EOF'
+          import pathlib, xml.etree.ElementTree as ET
+          for file in pathlib.Path('app/build/outputs/androidTest-results').rglob('*.xml'):
+              for case in ET.parse(file).iter('testcase'):
+                  for failure in case.findall('failure') + case.findall('error'):
+                      print(f"::error::{case.get('classname')}.{case.get('name')}")
+                      print((failure.text or failure.get('message') or '')[:3000])
+          EOF
       - if: always()
         uses: actions/upload-artifact@v4
         with:
