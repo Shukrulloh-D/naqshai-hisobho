@@ -84,17 +84,39 @@ class QuizTest {
     }
 
     @Test
-    fun ownNumberOfQuestions() {
-        assertEquals(7, Quiz.parseSize("7", 858))
-        assertEquals(1, Quiz.parseSize("1", 858))
-        assertEquals(Quiz.MAX_SIZE, Quiz.parseSize("100", 858))
-        assertEquals(25, Quiz.parseSize("25", 25))
-        for (bad in listOf("", "0", "-5", "101", "abc", "1.5", "99999999999")) assertEquals(bad, null, Quiz.parseSize(bad, 858))
-        assertEquals("more than the section has", null, Quiz.parseSize("26", 25))
-        for (size in listOf(1, 7, 100)) {
-            val questions = Quiz.generate(catalog, QuizConfig(AccountDomain.ISLAMIC, null, size), AppLanguage.RU, Random(3))
-            assertEquals(size, questions.map { it.key }.distinct().size)
-        }
+    fun sizesEndWithAllAccountsWhenThereAreFew() {
+        assertEquals(listOf(1), Quiz.sizesFor(1))
+        assertEquals(listOf(10), Quiz.sizesFor(10))
+        assertEquals(listOf(10, 20, 25), Quiz.sizesFor(25))
+        assertEquals(Quiz.SIZES + 100, Quiz.sizesFor(100))
+        assertEquals(Quiz.SIZES, Quiz.sizesFor(101))
+        assertEquals(Quiz.SIZES, Quiz.sizesFor(2647))
+    }
+
+    @Test
+    fun mistakesAndFavoritesAskOnlyAboutTheirAccounts() {
+        val keys = setOf("credit:10101", "credit:10103", "budget:111141")
+        val questions = Quiz.generate(catalog, config(), AppLanguage.RU, Random(2), keys = keys)
+        assertEquals(setOf("credit:10101", "credit:10103"), questions.map { it.key }.toSet())
+        assertTrue(questions.all { q -> q.options.values.all { it.distinct().size == Quiz.OPTIONS_PER_QUESTION && q.key in it } })
+        assertTrue(Quiz.generate(catalog, config(), AppLanguage.RU, keys = emptySet()).isEmpty())
+    }
+
+    @Test
+    fun mistakeStaysUntilAnsweredRightWithoutTheHint() {
+        val one = Quiz.mistakesAfter(emptySet(), "a", right = false, hinted = false)
+        assertEquals(setOf("a"), one)
+        assertEquals(one, Quiz.mistakesAfter(one, "a", right = true, hinted = true))
+        assertEquals(emptySet<String>(), Quiz.mistakesAfter(one, "a", right = true, hinted = false))
+    }
+
+    @Test
+    fun streakCountsTheLastRightAnswers() {
+        val questions = List(5) { question("a") }
+        assertEquals(0, Quiz.streak(questions, emptyList()))
+        assertEquals(3, Quiz.streak(questions, listOf("a", "a", "a")))
+        assertEquals(0, Quiz.streak(questions, listOf("a", "a", "x")))
+        assertEquals(2, Quiz.streak(questions, listOf("a", "x", "a", "a")))
     }
 
     @Test
@@ -103,7 +125,7 @@ class QuizTest {
             val key = section.account.key
             val poolSize = Quiz.pool(catalog, domain, key, AppLanguage.TJ).size
             if (poolSize < Quiz.OPTIONS_PER_QUESTION) continue
-            val size = Quiz.maxSize(poolSize)
+            val size = minOf(poolSize, Quiz.MAX_SIZE)
             val questions = Quiz.generate(catalog, QuizConfig(domain, key, size), AppLanguage.TJ, Random(5))
             assertEquals(key, size, questions.size)
             assertTrue(key, questions.all { q -> q.options.values.all { it.size == Quiz.OPTIONS_PER_QUESTION && q.key in it } })
@@ -143,8 +165,6 @@ class QuizTest {
         val q = listOf(question("a"), question("b"))
         assertEquals(1, Quiz.countCorrect(q, listOf("a", "x")))
         assertEquals(1, Quiz.countCorrect(q, listOf("a")))
-        assertEquals(listOf(10, 20, 25), Quiz.sizesFor(25))
-        assertEquals(Quiz.SIZES, Quiz.sizesFor(1000))
         assertEquals("credit|*|10", QuizConfig(AccountDomain.CREDIT, null, 10).key)
     }
 }

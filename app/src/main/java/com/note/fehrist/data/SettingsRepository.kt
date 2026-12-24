@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.note.fehrist.quiz.Quiz
 import com.note.fehrist.quiz.QuizConfig
 import com.note.fehrist.quiz.QuizScore
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,8 @@ data class QuizRecords(
     val best: Map<String, QuizScore> = emptyMap(),
     /** Settings of the last quiz, so they don't have to be chosen again. */
     val last: QuizConfig? = null,
+    /** Accounts answered wrong and not yet corrected (see [Quiz.mistakesAfter]). */
+    val mistakes: Set<String> = emptySet(),
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -86,10 +89,18 @@ class SettingsRepository(context: Context) {
     suspend fun clearRecent() = store.edit { it.remove(RECENT) }
 
     val quizRecords: Flow<QuizRecords> = store.data.map { prefs ->
-        QuizRecords(best = parseBest(prefs[QUIZ_BEST]), last = parseConfig(prefs[QUIZ_LAST]))
+        QuizRecords(
+            best = parseBest(prefs[QUIZ_BEST]),
+            last = parseConfig(prefs[QUIZ_LAST]),
+            mistakes = prefs[QUIZ_MISTAKES].orEmpty(),
+        )
     }
 
     suspend fun rememberQuizConfig(config: QuizConfig) = store.edit { it[QUIZ_LAST] = configToJson(config) }
+
+    suspend fun recordQuizAnswer(key: String, right: Boolean, hinted: Boolean) = store.edit {
+        it[QUIZ_MISTAKES] = Quiz.mistakesAfter(it[QUIZ_MISTAKES].orEmpty(), key, right, hinted)
+    }
 
     /** Saves the result if it beats the record. True when an earlier record was beaten (the first result isn't one). */
     suspend fun submitQuizResult(config: QuizConfig, result: QuizScore): Boolean {
@@ -97,7 +108,7 @@ class SettingsRepository(context: Context) {
         store.edit { prefs ->
             val best = parseBest(prefs[QUIZ_BEST])
             val old = best[config.key]
-            if (com.note.fehrist.quiz.Quiz.isBetter(result, old)) {
+            if (Quiz.isBetter(result, old)) {
                 beaten = old != null
                 val json = JSONObject()
                 for ((key, score) in best + (config.key to result)) {
@@ -120,6 +131,7 @@ class SettingsRepository(context: Context) {
         val RECENT = stringPreferencesKey("recent")
         val QUIZ_BEST = stringPreferencesKey("quiz_best")
         val QUIZ_LAST = stringPreferencesKey("quiz_last")
+        val QUIZ_MISTAKES = stringSetPreferencesKey("quiz_mistakes")
 
         fun parseBest(json: String?): Map<String, QuizScore> = runCatching {
             val obj = JSONObject(json ?: return emptyMap())

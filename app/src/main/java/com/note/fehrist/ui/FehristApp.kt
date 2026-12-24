@@ -162,14 +162,13 @@ fun FehristApp(viewModel: MainViewModel, settings: Settings) {
                 }
                 composable(Routes.ABOUT) { AboutScreen(onBack = ::back) }
                 composable(Routes.QUIZ) {
-                    // Scoped to this screen: opening an account from the quiz and coming back keeps the progress.
                     val quizViewModel: QuizViewModel = screenViewModel()
                     QuizScreen(
                         viewModel = quizViewModel,
                         catalog = catalog,
                         language = settings.language,
                         listDomain = settings.domain,
-                        onOpenAccount = { navController.navigate(Routes.detail(it)) },
+                        favorites = settings.favorites,
                         onBack = ::back,
                     )
                 }

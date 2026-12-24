@@ -14,11 +14,15 @@ enum class QuizLevel { EASY, NORMAL, HARD }
 /** NAME — a number is shown, pick the name; NUMBER — a name is shown, pick the number. */
 enum class QuestionKind { NAME, NUMBER }
 
+/** Which accounts are asked about: all of them, the ones answered wrong before, or the favorites. */
+enum class QuizSource { ALL, MISTAKES, FAVORITES }
+
 data class QuizConfig(
     val domain: AccountDomain,
     /** Key of a top-level section, or null for the whole chart. */
     val section: String?,
     val size: Int,
+    val source: QuizSource = QuizSource.ALL,
 ) {
     /** Records are kept per set of settings; the format matches the web version. */
     val key: String
@@ -39,9 +43,9 @@ data class QuizScore(val correct: Int, val total: Int) {
 /** The same rules as the web version (src/features/quiz/model in naqshai-hisobho-web). */
 object Quiz {
     const val OPTIONS_PER_QUESTION = 4
-    val SIZES = listOf(10, 20, 30)
+    val SIZES = listOf(10, 20, 30, 50)
 
-    /** Upper limit for a number typed by the user: more is not one sitting. */
+    /** "All" is offered only up to this many accounts: more is not one sitting. */
     const val MAX_SIZE = 100
 
     /** Right answers in a row that make the next question harder. */
@@ -58,21 +62,19 @@ object Quiz {
             (section == null || it.root.account.key == section)
     }
 
-    /** Sizes offered for a pool: the standard ones, capped by the number of accounts available. */
-    fun sizesFor(poolSize: Int): List<Int> =
-        if (poolSize > SIZES.last()) SIZES else SIZES.filter { it < poolSize } + poolSize
+    /** Sizes offered for [count] accounts. The last one is all of them, if that is at most [MAX_SIZE]. */
+    fun sizesFor(count: Int): List<Int> = SIZES.filter { it < count } + if (count <= MAX_SIZE) listOf(count) else emptyList()
 
-    /** The largest number that can be typed for a pool. */
-    fun maxSize(poolSize: Int): Int = minOf(poolSize, MAX_SIZE)
-
-    /** A typed number of questions, or null if it is empty or out of range. */
-    fun parseSize(text: String, poolSize: Int): Int? = text.toIntOrNull()?.takeIf { it in 1..maxSize(poolSize) }
-
+    /**
+     * [keys] limits the questions to these accounts (mistakes, favorites), while wrong options still come from
+     * the whole section. [only] repeats exactly these questions.
+     */
     fun generate(
         catalog: AccountCatalog,
         config: QuizConfig,
         language: AppLanguage,
         random: Random = Random.Default,
+        keys: Set<String>? = null,
         only: List<Question>? = null,
     ): List<Question> {
         val pool = pool(catalog, config.domain, config.section, language)
@@ -85,7 +87,7 @@ object Quiz {
 
         val targets: List<Pair<AccountCatalog.Entry, QuestionKind>> = only?.mapNotNull { q ->
             catalog.find(q.key)?.let { it to q.kind }
-        } ?: pool.shuffled(random).take(config.size).map { entry ->
+        } ?: pool.filter { keys == null || it.account.key in keys }.shuffled(random).take(config.size).map { entry ->
             entry to if (random.nextBoolean() && hasUniqueName(entry)) QuestionKind.NUMBER else QuestionKind.NAME
         }
 
@@ -146,6 +148,17 @@ object Quiz {
             }
         }
         return QuizLevel.entries[level]
+    }
+
+    /** How many of the last answers in a row are right. */
+    fun streak(questions: List<Question>, answers: List<String>): Int =
+        answers.indices.reversed().takeWhile { answers[it] == questions[it].key }.size
+
+    /** Accounts to practice: a wrong answer adds one, a right answer without the hint removes it. */
+    fun mistakesAfter(mistakes: Set<String>, key: String, right: Boolean, hinted: Boolean): Set<String> = when {
+        !right -> mistakes + key
+        hinted -> mistakes
+        else -> mistakes - key
     }
 
     fun countCorrect(questions: List<Question>, answers: List<String>): Int =

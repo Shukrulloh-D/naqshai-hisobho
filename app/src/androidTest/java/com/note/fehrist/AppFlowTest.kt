@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.SettingsRepository
@@ -79,25 +78,30 @@ class AppFlowTest {
         waitForText(ru.quizReview)
     }
 
+    /** One favorite account: a wrong answer, its description inside the quiz, and the account among the mistakes. */
     @Test
-    fun ownNumberOfQuestionsAndBackKeepTheAnswers() {
+    fun favoriteAnsweredWrongMovesToMistakes() {
+        runBlocking { SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext).toggleFavorite("credit:10101") }
         waitForText(ru.appTitle)
         compose.onNodeWithTag("open_quiz").performClick()
-        waitForText(ru.quizStart)
-        compose.onNodeWithText(ru.quizCustomSize).performScrollTo().performClick()
-        compose.onNodeWithTag("quiz_start").assertIsNotEnabled()
-        compose.onNodeWithTag("quiz_size").performTextInput("101")
-        compose.onNodeWithTag("quiz_start").assertIsNotEnabled()
-        compose.onNodeWithTag("quiz_size").performTextReplacement("3")
+        waitForText("${ru.favorites} · 1")
+        compose.onNodeWithText("${ru.favorites} · 1").performScrollTo().performClick()
         compose.onNodeWithTag("quiz_start").performClick()
-        waitForText(ru.quizProgress(1, 3))
+        waitForText(ru.quizProgress(1, 1))
         compose.onNodeWithTag("quiz_next").assertIsNotEnabled()
-        compose.onNodeWithTag("quiz_option_1").performClick()
+
+        // The account is asked either by its number or by its name.
+        val right = hasText("10101") or hasText("Касса – национальная валюта")
+        val wrong = (1..4).first { compose.onAllNodes(hasTestTag("quiz_option_$it") and right).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("quiz_option_$wrong").performScrollTo().performClick()
+        compose.onNodeWithTag("quiz_note").performClick()
+        compose.onNodeWithTag("account_note").assertExists()
+
         // Back ends the quiz with the result of the answered part, then returns to the setup.
         pressBack()
         waitForText(ru.quizReview)
         pressBack()
-        waitForText(ru.quizStart)
+        waitForText("${ru.quizMistakes} · 1")
     }
 
     @Test

@@ -38,6 +38,8 @@ import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.TextSize
 import com.note.fehrist.data.ThemeMode
 import com.note.fehrist.ui.LocalStrings
+import com.note.fehrist.ui.softChipColors
+import com.note.fehrist.ui.softIconColors
 
 private const val TELEGRAM_URL = "https://t.me/fehristihisobho"
 
@@ -85,7 +87,7 @@ internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composabl
             TopAppBar(
                 title = { Text(title) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, colors = softIconColors()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = LocalStrings.current.back)
                     }
                 },
@@ -113,7 +115,12 @@ private fun <T> Choice(title: String, options: List<T>, selected: T, label: (T) 
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { option ->
-                FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
+                FilterChip(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    label = { Text(label(option)) },
+                    colors = softChipColors(),
+                )
             }
         }
     }

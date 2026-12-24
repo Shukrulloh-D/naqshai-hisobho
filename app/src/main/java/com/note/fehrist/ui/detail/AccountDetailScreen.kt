@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.note.fehrist.data.Account
 import com.note.fehrist.data.AccountCatalog
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.ui.AppIcons
@@ -57,6 +56,7 @@ import com.note.fehrist.ui.LocalStrings
 import com.note.fehrist.ui.Strings
 import com.note.fehrist.ui.list.FavoriteColor
 import com.note.fehrist.ui.list.NumberBadge
+import com.note.fehrist.ui.softIconColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,20 +87,20 @@ fun AccountDetailScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, colors = softIconColors()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
                     }
                 },
                 actions = {
                     if (entry != null) {
-                        IconButton(onClick = onToggleFavorite) {
+                        IconButton(onClick = onToggleFavorite, colors = softIconColors()) {
                             Icon(
                                 if (isFavorite) Icons.Filled.Star else AppIcons.StarBorder,
                                 contentDescription = if (isFavorite) strings.removeFromFavorites else strings.addToFavorites,
                                 tint = if (isFavorite) FavoriteColor else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = {
+                        IconButton(colors = softIconColors(), onClick = {
                             val text = shareText(entry, language, strings)
                             scope.launch {
                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(entry.account.number, text)))
@@ -109,7 +109,7 @@ fun AccountDetailScreen(
                         }) {
                             Icon(AppIcons.ContentCopy, contentDescription = strings.copy)
                         }
-                        IconButton(onClick = {
+                        IconButton(colors = softIconColors(), onClick = {
                             val intent = Intent(Intent.ACTION_SEND)
                                 .setType("text/plain")
                                 .putExtra(Intent.EXTRA_TEXT, shareText(entry, language, strings))
@@ -131,14 +131,7 @@ fun AccountDetailScreen(
             return@Scaffold
         }
         val account = entry.account
-        val ownDescription = descriptionOf(account, language)
-        // Accounts without their own text show the description of the closest group that has one.
-        val describedBy = if (ownDescription.isNotBlank()) null
-        else entry.ancestors.lastOrNull { descriptionOf(it.account, language).isNotBlank() }
-        val description = ownDescription.ifBlank { describedBy?.let { descriptionOf(it.account, language) }.orEmpty() }
-        // The Ministry of Finance publishes some texts only in Tajik and Russian.
-        val shownInRussian = language == AppLanguage.EN && description.isNotBlank() &&
-            (describedBy?.account ?: account).description.en.isBlank()
+        val description = resolveDescription(entry, language)
 
         LazyColumn(
             modifier = Modifier
@@ -186,8 +179,8 @@ fun AccountDetailScreen(
             }
 
             item(key = "description") {
-                Section(describedBy?.let { strings.groupDescription(it.account.number) } ?: strings.description) {
-                    if (shownInRussian) {
+                Section(description.group?.let { strings.groupDescription(it.number) } ?: strings.description) {
+                    if (description.shownInRussian) {
                         Text(
                             strings.officialTextInRussian,
                             style = MaterialTheme.typography.labelMedium,
@@ -197,9 +190,9 @@ fun AccountDetailScreen(
                     }
                     SelectionContainer {
                         Text(
-                            description.ifBlank { strings.noDescription },
+                            description.text.ifBlank { strings.noDescription },
                             style = MaterialTheme.typography.bodyLarge,
-                            color = if (description.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (description.text.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
                             else MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -303,9 +296,3 @@ internal fun shareText(entry: AccountCatalog.Entry, language: AppLanguage, strin
         if (description.isNotBlank()) append("\n\n").append(description)
     }
 }
-
-/** Description in [language]; English falls back to the official Russian text where no English exists. */
-internal fun descriptionOf(account: Account, language: AppLanguage): String =
-    account.description[language].ifBlank {
-        if (language == AppLanguage.EN) account.description[AppLanguage.RU] else ""
-    }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +16,7 @@ import com.note.fehrist.BuildConfig
 import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.ui.APP_BRAND
 import com.note.fehrist.ui.LocalStrings
+import com.note.fehrist.ui.SoftButton
 import com.note.fehrist.ui.welcome.AppLogo
 
 private const val PRIVACY_POLICY_URL = "https://shukrulloh-d.github.io/fehrist-privacy/"
@@ -50,7 +50,7 @@ fun AboutScreen(onBack: () -> Unit) {
         Text(strings.sourcesTitle, style = MaterialTheme.typography.titleSmall)
         Column {
             SOURCE_URLS.forEach { (domain, url) ->
-                TextButton(onClick = { uriHandler.openUri(url) }) {
+                SoftButton(onClick = { uriHandler.openUri(url) }) {
                     Text(strings.sourceName(domain), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -60,7 +60,7 @@ fun AboutScreen(onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(
+        SoftButton(
             onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
             modifier = Modifier.testTag("privacy_policy"),
         ) { Text(strings.privacyPolicy) }

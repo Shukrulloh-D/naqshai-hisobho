@@ -23,7 +23,7 @@ data class QuizProgress(
     val answers: List<String> = emptyList(),
     /** Options removed by the 50/50 hint, by question index. */
     val hidden: Map<Int, List<String>> = emptyMap(),
-    /** Practice of mistakes: does not count for records. */
+    /** Practice of mistakes or favorites: does not count for records. */
     val practice: Boolean = false,
     val startedAt: Long,
 ) {
@@ -51,12 +51,25 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow<QuizState>(QuizState.Setup)
     val state: StateFlow<QuizState> = _state.asStateFlow()
 
-    fun start(catalog: AccountCatalog, config: QuizConfig, language: AppLanguage, only: List<Question>? = null) {
-        val questions = Quiz.generate(catalog, config, language, only = only)
-        if (questions.isEmpty()) return
-        if (only == null) viewModelScope.launch { repository.rememberQuizConfig(config) }
+    fun start(
+        catalog: AccountCatalog,
+        config: QuizConfig,
+        language: AppLanguage,
+        favorites: Set<String>,
+        only: List<Question>? = null,
+    ) {
+        val keys = when (config.source) {
+            QuizSource.ALL -> null
+            QuizSource.MISTAKES -> records.value?.mistakes.orEmpty()
+            QuizSource.FAVORITES -> favorites
+        }
+        val questions = Quiz.generate(catalog, config, language, keys = keys, only = only)
+        // "Again" after every mistake has been corrected: nothing left to ask.
+        if (questions.isEmpty()) return toSetup()
+        val practice = only != null || config.source != QuizSource.ALL
+        if (!practice) viewModelScope.launch { repository.rememberQuizConfig(config) }
         _state.value = QuizState.Play(
-            QuizProgress(config, questions, practice = only != null, startedAt = SystemClock.elapsedRealtime()),
+            QuizProgress(config, questions, practice = practice, startedAt = SystemClock.elapsedRealtime()),
             index = 0,
         )
     }
@@ -68,9 +81,13 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         state.copy(progress = p.copy(hidden = p.hidden + (state.index to Quiz.pickHidden(p.options(state.index), p.questions[state.index].key))))
     }
 
-    fun answer(key: String) = _state.update { state ->
-        if (state !is QuizState.Play || state.progress.answers.size > state.index) return@update state
-        state.copy(progress = state.progress.copy(answers = state.progress.answers + key))
+    fun answer(key: String) {
+        val state = _state.value as? QuizState.Play ?: return
+        val p = state.progress
+        if (p.answers.size > state.index) return
+        _state.value = state.copy(progress = p.copy(answers = p.answers + key))
+        val asked = p.questions[state.index].key
+        viewModelScope.launch { repository.recordQuizAnswer(asked, right = key == asked, hinted = state.index in p.hidden) }
     }
 
     fun next() {

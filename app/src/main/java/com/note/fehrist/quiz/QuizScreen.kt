@@ -2,6 +2,7 @@ package com.note.fehrist.quiz
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
@@ -26,16 +27,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,11 +49,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,8 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -74,8 +73,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -85,7 +82,11 @@ import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.QuizRecords
 import com.note.fehrist.ui.LocalStrings
+import com.note.fehrist.ui.SoftButton
+import com.note.fehrist.ui.detail.AccountNote
 import com.note.fehrist.ui.list.sectionLabel
+import com.note.fehrist.ui.softChipColors
+import com.note.fehrist.ui.softIconColors
 import com.note.fehrist.ui.theme.LocalAnswerColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,13 +96,15 @@ fun QuizScreen(
     catalog: AccountCatalog?,
     language: AppLanguage,
     listDomain: AccountDomain,
-    onOpenAccount: (String) -> Unit,
+    favorites: Set<String>,
     onBack: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val records by viewModel.records.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
+    // Once opened, the description stays open for the next questions until it is folded.
+    var noteOpen by rememberSaveable { mutableStateOf(false) }
     val goBack = { if (!viewModel.back()) onBack() }
     BackHandler(enabled = state !is QuizState.Setup) { goBack() }
 
@@ -118,13 +121,13 @@ fun QuizScreen(
             TopAppBar(
                 title = { Text(strings.quiz) },
                 navigationIcon = {
-                    IconButton(onClick = goBack) {
+                    IconButton(onClick = goBack, colors = softIconColors()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
                     }
                 },
                 actions = {
                     if (state is QuizState.Play) {
-                        TextButton(onClick = viewModel::quit, modifier = Modifier.testTag("quiz_quit")) { Text(strings.quizQuit) }
+                        SoftButton(onClick = viewModel::quit, modifier = Modifier.padding(end = 8.dp).testTag("quiz_quit")) { Text(strings.quizQuit) }
                     }
                 },
             )
@@ -150,8 +153,9 @@ fun QuizScreen(
                     language = language,
                     records = currentRecords,
                     listDomain = listDomain,
+                    favorites = favorites,
                     scroll = scroll,
-                    onStart = { viewModel.start(catalog, it, language) },
+                    onStart = { viewModel.start(catalog, it, language, favorites) },
                 )
                 is QuizState.Play -> QuizQuestion(
                     catalog = catalog,
@@ -162,17 +166,17 @@ fun QuizScreen(
                     onHint = viewModel::hint,
                     onAnswer = viewModel::answer,
                     onNext = viewModel::next,
-                    onOpenAccount = onOpenAccount,
+                    noteOpen = noteOpen,
+                    onToggleNote = { noteOpen = !noteOpen },
                 )
                 is QuizState.Result -> QuizResult(
                     catalog = catalog,
                     language = language,
                     result = s,
                     scroll = scroll,
-                    onAgain = { viewModel.start(catalog, s.progress.config, language) },
-                    onRetryMistakes = { viewModel.start(catalog, s.progress.config, language, only = it) },
+                    onAgain = { viewModel.start(catalog, s.progress.config, language, favorites) },
+                    onRetryMistakes = { viewModel.start(catalog, s.progress.config, language, favorites, only = it) },
                     onSetup = viewModel::toSetup,
-                    onOpenAccount = onOpenAccount,
                 )
             }
         }
@@ -204,6 +208,7 @@ private fun ColumnScope.QuizSetup(
     language: AppLanguage,
     records: QuizRecords,
     listDomain: AccountDomain,
+    favorites: Set<String>,
     scroll: ScrollState,
     onStart: (QuizConfig) -> Unit,
 ) {
@@ -213,8 +218,7 @@ private fun ColumnScope.QuizSetup(
     var domainName by rememberSaveable { mutableStateOf(listDomain.name) }
     var section by rememberSaveable { mutableStateOf(last?.section?.takeIf { last.domain == listDomain }) }
     var wantedSize by rememberSaveable { mutableStateOf(last?.size ?: Quiz.SIZES.first()) }
-    // Text of the "own number" field; null while one of the ready sizes is chosen.
-    var customSize by rememberSaveable { mutableStateOf(last?.size?.takeIf { it !in Quiz.SIZES }?.toString()) }
+    var wantedSource by rememberSaveable { mutableStateOf(QuizSource.ALL) }
 
     val domain = AccountDomain.valueOf(domainName)
     val domains = AccountDomain.entries.filter { it in catalog.domains }
@@ -226,15 +230,23 @@ private fun ColumnScope.QuizSetup(
         }
     }
     val effectiveSection = section.takeIf { key -> sections.any { it.account.key == key } }
-    val poolSize = remember(catalog, domain, effectiveSection, language) {
-        Quiz.pool(catalog, domain, effectiveSection, language).size
+    val pool = remember(catalog, domain, effectiveSection, language) { Quiz.pool(catalog, domain, effectiveSection, language) }
+    val counts = remember(pool, records.mistakes, favorites) {
+        mapOf(
+            QuizSource.ALL to pool.size,
+            QuizSource.MISTAKES to pool.count { it.account.key in records.mistakes },
+            QuizSource.FAVORITES to pool.count { it.account.key in favorites },
+        )
     }
-    val tooFew = poolSize < Quiz.OPTIONS_PER_QUESTION
-    val sizes = Quiz.sizesFor(poolSize)
-    val custom = customSize
-    val size = if (custom != null) Quiz.parseSize(custom, poolSize) else sizes.lastOrNull { it <= wantedSize } ?: sizes.first()
-    val config = size?.takeIf { !tooFew }?.let { QuizConfig(domain, effectiveSection, it) }
-    val note = if (tooFew) strings.quizTooFew else config?.let { records.best[it.key] }?.let { strings.quizBest(it.correct, it.total) }
+    val sources = QuizSource.entries.filter { it == QuizSource.ALL || counts.getValue(it) > 0 }
+    val source = wantedSource.takeIf { it in sources } ?: QuizSource.ALL
+    val count = counts.getValue(source)
+    val sizes = Quiz.sizesFor(count)
+    val size = sizes.lastOrNull { it <= wantedSize } ?: sizes.first()
+    val tooFew = pool.size < Quiz.OPTIONS_PER_QUESTION
+    val config = if (tooFew) null else QuizConfig(domain, effectiveSection, size, source)
+    val record = config?.takeIf { source == QuizSource.ALL }?.let { records.best[it.key] }
+    val note = if (tooFew) strings.quizTooFew else record?.let { strings.quizBest(it.correct, it.total) }
     val start = { if (config != null) onStart(config) }
 
     Page(
@@ -269,39 +281,32 @@ private fun ColumnScope.QuizSetup(
                 label = { it?.let { e -> sectionLabel(e.account.name[language]) } ?: strings.allSections },
             ) { section = it?.account?.key }
         }
-        Setting(strings.quizStepSize) {
-            ChipRow(
-                sizes + null,
-                selected = { if (it == null) custom != null else custom == null && it == size },
-                label = { it?.toString() ?: strings.quizCustomSize },
-            ) {
-                if (it != null) wantedSize = it
-                customSize = if (it == null) custom ?: "" else null
+        // Nothing to choose from at first: the row appears with the first mistake or favorite.
+        if (sources.size > 1) {
+            Setting(strings.quizSource) {
+                ChipRow(
+                    sources,
+                    selected = { it == source },
+                    label = {
+                        when (it) {
+                            QuizSource.ALL -> strings.allSections
+                            QuizSource.MISTAKES -> "${strings.quizMistakes} · ${counts[it]}"
+                            QuizSource.FAVORITES -> "${strings.favorites} · ${counts[it]}"
+                        }
+                    },
+                ) { wantedSource = it }
             }
-            if (custom != null) {
-                SizeField(custom, onChange = { customSize = it }, error = size == null && custom.isNotEmpty(), max = Quiz.maxSize(poolSize), onDone = start)
+        }
+        if (sizes.size > 1) {
+            Setting(strings.quizStepSize) {
+                ChipRow(
+                    sizes,
+                    selected = { it == size },
+                    label = { if (it == count && count <= Quiz.MAX_SIZE) "${strings.allSections} · $it" else "$it" },
+                ) { wantedSize = it }
             }
         }
     }
-}
-
-@Composable
-private fun SizeField(value: String, onChange: (String) -> Unit, error: Boolean, max: Int, onDone: () -> Unit) {
-    val strings = LocalStrings.current
-    val focus = remember { FocusRequester() }
-    // The field has just been asked for: open the keyboard. A number remembered from the last quiz doesn't need it.
-    LaunchedEffect(Unit) { if (value.isEmpty()) focus.requestFocus() }
-    OutlinedTextField(
-        value = value,
-        onValueChange = { text -> onChange(text.filter { it in '0'..'9' }.take(3)) },
-        label = { Text(strings.quizStepSize) },
-        supportingText = { Text(strings.quizSizeRange(max)) },
-        isError = error,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { onDone() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("quiz_size"),
-    )
 }
 
 @Composable
@@ -316,13 +321,19 @@ private fun Setting(title: String, content: @Composable () -> Unit) {
 private fun <T> ChipRow(values: List<T>, selected: (T) -> Boolean, label: (T) -> String, onSelect: (T) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
         items(values) { item ->
-            FilterChip(selected = selected(item), onClick = { onSelect(item) }, label = { Text(label(item), maxLines = 1) })
+            FilterChip(
+                selected = selected(item),
+                onClick = { onSelect(item) },
+                label = { Text(label(item), maxLines = 1) },
+                colors = softChipColors(),
+            )
         }
     }
 }
 
 // ---------- Question ----------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ColumnScope.QuizQuestion(
     catalog: AccountCatalog,
@@ -333,7 +344,8 @@ private fun ColumnScope.QuizQuestion(
     onHint: () -> Unit,
     onAnswer: (String) -> Unit,
     onNext: () -> Unit,
-    onOpenAccount: (String) -> Unit,
+    noteOpen: Boolean,
+    onToggleNote: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val question = progress.questions[index]
@@ -343,6 +355,7 @@ private fun ColumnScope.QuizQuestion(
     val colors = LocalAnswerColors.current
     val isLast = index == progress.questions.lastIndex
     val correct = Quiz.countCorrect(progress.questions, progress.answers)
+    val streak = Quiz.streak(progress.questions, progress.answers)
     val hidden = progress.hidden[index].orEmpty()
     val entry = catalog.find(question.key) ?: return
     val account = entry.account
@@ -356,17 +369,34 @@ private fun ColumnScope.QuizQuestion(
     Page(
         scroll = scroll,
         action = {
-            Button(
-                onClick = onNext,
-                enabled = answered,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("quiz_next"),
-            ) {
-                Text(if (isLast) strings.quizShowResult else strings.quizNext, style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (answered) {
+                    SoftButton(onClick = onToggleNote, modifier = Modifier.heightIn(min = 52.dp).testTag("quiz_note")) {
+                        Text(strings.description)
+                        Icon(if (noteOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null)
+                    }
+                }
+                Button(
+                    onClick = onNext,
+                    enabled = answered,
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("quiz_next"),
+                ) {
+                    Text(if (isLast) strings.quizShowResult else strings.quizNext, style = MaterialTheme.typography.titleMedium)
+                }
             }
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(strings.quizProgress(index + 1, progress.questions.size), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            if (streak >= Quiz.STREAK_TO_LEVEL_UP) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.padding(end = 12.dp)) {
+                    Text(
+                        strings.quizStreak(streak),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+            }
             Icon(Icons.Filled.Check, contentDescription = null, tint = colors.right, modifier = Modifier.size(18.dp))
             Text("$correct", style = MaterialTheme.typography.labelLarge, color = colors.right)
             Spacer(Modifier.width(12.dp))
@@ -440,21 +470,24 @@ private fun ColumnScope.QuizQuestion(
         }
 
         if (!answered) {
-            TextButton(
+            SoftButton(
                 onClick = onHint,
                 enabled = hidden.isEmpty(),
                 modifier = Modifier.fillMaxWidth().testTag("quiz_hint"),
             ) { Text(strings.quizHint) }
         } else {
             // The marks above already show the answer; the only thing left to add is where the account belongs.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            entry.parent?.let {
                 Text(
-                    entry.parent?.let { "${strings.quizGroup}: ${it.account.number} · ${it.account.name[language]}" }.orEmpty(),
+                    "${strings.quizGroup}: ${it.account.number} · ${it.account.name[language]}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onOpenAccount(account.key) }) { Text(strings.quizOpenAccount) }
+            }
+            if (noteOpen) {
+                val requester = remember { BringIntoViewRequester() }
+                LaunchedEffect(Unit) { requester.bringIntoView() }
+                AccountNote(entry, language, Modifier.bringIntoViewRequester(requester).testTag("account_note"))
             }
         }
     }
@@ -475,7 +508,7 @@ private fun OptionButton(number: Int, text: String, monospace: Boolean, state: O
     val container = when (state) {
         OptionState.Right -> answerColors.rightContainer
         OptionState.Wrong -> answerColors.wrongContainer
-        else -> colors.surface
+        else -> colors.surfaceContainerLow
     }
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -526,7 +559,6 @@ private fun ColumnScope.QuizResult(
     onAgain: () -> Unit,
     onRetryMistakes: (List<Question>) -> Unit,
     onSetup: () -> Unit,
-    onOpenAccount: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
     val colors = LocalAnswerColors.current
@@ -578,7 +610,7 @@ private fun ColumnScope.QuizResult(
             } else {
                 Button(onClick = onAgain, modifier = Modifier.fillMaxWidth().testTag("quiz_again")) { Text(strings.quizAgain) }
             }
-            TextButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text(strings.quizSettings) }
+            SoftButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text(strings.quizSettings) }
         }
 
         Text(strings.quizReview, style = MaterialTheme.typography.titleMedium)
@@ -594,11 +626,13 @@ private fun ColumnScope.QuizResult(
             review.forEach { i ->
                 val q = answered[i]
                 val right = p.answers[i] == q.key
-                val account = catalog.find(q.key)?.account ?: return@forEach
+                val entry = catalog.find(q.key) ?: return@forEach
+                val account = entry.account
+                var open by remember(q.key) { mutableStateOf(false) }
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenAccount(account.key) }
+                        .clickable(onClickLabel = strings.description) { open = !open }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -628,7 +662,14 @@ private fun ColumnScope.QuizResult(
                             Text(strings.quizWithHint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    Icon(
+                        if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
+                if (open) AccountNote(entry, language, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
             }
         }
     }
