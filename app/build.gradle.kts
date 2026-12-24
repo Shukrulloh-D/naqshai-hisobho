@@ -27,6 +27,8 @@ android {
         versionName = "7.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Every UI test starts from a clean install: saved settings must not leak into the next one.
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
     signingConfigs {
@@ -80,6 +82,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
         // Emulator that Gradle downloads and runs itself: ./gradlew :app:phoneDebugAndroidTest
         managedDevices {
             localDevices {
@@ -121,4 +124,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestUtil(libs.androidx.test.orchestrator)
 }
