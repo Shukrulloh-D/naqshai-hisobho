@@ -23,10 +23,12 @@ android {
         applicationId = "tj.fehrist.hisobho"
         minSdk = 24
         targetSdk = 36
-        versionCode = 12
-        versionName = "7.2"
+        versionCode = 13
+        versionName = "7.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Every UI test starts from a clean install: saved settings must not leak into the next one.
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
     signingConfigs {
@@ -80,6 +82,18 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+        // Emulator that Gradle downloads and runs itself: ./gradlew :app:phoneDebugAndroidTest
+        managedDevices {
+            localDevices {
+                create("phone") {
+                    device = "Pixel 6"
+                    apiLevel = 34
+                    systemImageSource = "aosp-atd"
+                    testedAbi = "x86_64"
+                }
+            }
+        }
     }
 }
 
@@ -110,4 +124,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestUtil(libs.androidx.test.orchestrator)
 }

@@ -3,8 +3,6 @@ package com.note.fehrist
 import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.TextSize
-import com.note.fehrist.quiz.QuizLevel
-import com.note.fehrist.quiz.QuizMode
 import com.note.fehrist.ui.Strings
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -21,7 +19,7 @@ class StringsTest {
                 @Suppress("UNCHECKED_CAST")
                 val value = when (val raw = field.get(strings)) {
                     is String -> raw
-                    is Function1<*, *> -> listOf<Any>(7, "7.0", TextSize.LARGE, AccountDomain.CREDIT, QuizMode.NAME, QuizLevel.HARD).firstNotNullOf { arg ->
+                    is Function1<*, *> -> listOf<Any>(7, "7.0", TextSize.LARGE, AccountDomain.CREDIT).firstNotNullOf { arg ->
                         try {
                             (raw as (Any) -> String)(arg)
                         } catch (_: ClassCastException) {

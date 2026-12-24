@@ -1,6 +1,7 @@
 package com.note.fehrist
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.note.fehrist.data.AppLanguage
@@ -33,7 +35,7 @@ class AppFlowTest {
     private val ru = Strings.Russian
 
     @Before
-    fun resetSettings() = runBlocking {
+    fun resetSettings() = runBlocking<Unit> {
         val repo = SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext)
         repo.completeOnboarding(AppLanguage.RU)
         repo.setThemeMode(ThemeMode.SYSTEM)
@@ -42,6 +44,8 @@ class AppFlowTest {
     private fun waitForText(text: String) {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
     }
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
     @Test
     fun searchByNumberOpensAccountDetails() {
@@ -61,7 +65,7 @@ class AppFlowTest {
     fun quizCanBeAnsweredToTheEnd() {
         waitForText(ru.appTitle)
         compose.onNodeWithTag("open_quiz").performClick()
-        waitForText(ru.quizStepWhat)
+        waitForText(ru.quizStart)
         compose.onNodeWithTag("quiz_start").performClick()
         waitForText(ru.quizProgress(1, 10))
         compose.onNodeWithTag("quiz_hint").performClick()
@@ -72,6 +76,32 @@ class AppFlowTest {
             compose.onNodeWithTag("quiz_next").performClick()
         }
         waitForText(ru.quizReview)
+    }
+
+    /** One favorite account: a wrong answer, its description inside the quiz, and the account among the mistakes. */
+    @Test
+    fun favoriteAnsweredWrongMovesToMistakes() {
+        runBlocking { SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext).toggleFavorite("credit:10101") }
+        waitForText(ru.appTitle)
+        compose.onNodeWithTag("open_quiz").performClick()
+        waitForText("${ru.favorites} · 1")
+        compose.onNodeWithText("${ru.favorites} · 1").performScrollTo().performClick()
+        compose.onNodeWithTag("quiz_start").performClick()
+        waitForText(ru.quizProgress(1, 1))
+        compose.onNodeWithTag("quiz_next").assertIsNotEnabled()
+
+        // The account is asked either by its number or by its name.
+        val right = hasText("10101") or hasText("Касса – национальная валюта")
+        val wrong = (1..4).first { compose.onAllNodes(hasTestTag("quiz_option_$it") and right).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("quiz_option_$wrong").performScrollTo().performClick()
+        compose.onNodeWithTag("quiz_note").performClick()
+        compose.onNodeWithTag("account_note").assertExists()
+
+        // Back ends the quiz with the result of the answered part, then returns to the setup.
+        pressBack()
+        waitForText(ru.quizReview)
+        pressBack()
+        waitForText("${ru.quizMistakes} · 1")
     }
 
     @Test
@@ -91,6 +121,14 @@ class AppFlowTest {
         waitForText(Strings.Tajik.settings)
         compose.onNodeWithContentDescription(Strings.Tajik.back).performClick()
         waitForText(Strings.Tajik.appTitle)
+    }
+
+    @Test
+    fun aboutShowsOfficialSources() {
+        waitForText(ru.appTitle)
+        compose.onNodeWithContentDescription(ru.settings).performClick()
+        compose.onNodeWithTag("open_about").performClick()
+        waitForText(ru.disclaimer)
     }
 
     @Test

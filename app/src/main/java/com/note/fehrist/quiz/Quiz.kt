@@ -5,31 +5,36 @@ import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.data.AppLanguage
 import kotlin.random.Random
 
-/** MIXED — both kinds; NAME — a number is shown, pick the name; NUMBER — a name is shown, pick the number. */
-enum class QuizMode { MIXED, NAME, NUMBER }
-
 /**
  * Where wrong answers come from: EASY — other sections (clearly different), NORMAL — the same section,
- * HARD — the same group (almost identical, exam level).
+ * HARD — the same group (almost identical). Not chosen by the user: see [Quiz.levelAfter].
  */
 enum class QuizLevel { EASY, NORMAL, HARD }
 
+/** NAME — a number is shown, pick the name; NUMBER — a name is shown, pick the number. */
 enum class QuestionKind { NAME, NUMBER }
+
+/** Which accounts are asked about: all of them, the ones answered wrong before, or the favorites. */
+enum class QuizSource { ALL, MISTAKES, FAVORITES }
 
 data class QuizConfig(
     val domain: AccountDomain,
     /** Key of a top-level section, or null for the whole chart. */
     val section: String?,
-    val mode: QuizMode,
-    val level: QuizLevel,
     val size: Int,
+    val source: QuizSource = QuizSource.ALL,
 ) {
     /** Records are kept per set of settings; the format matches the web version. */
     val key: String
-        get() = "${domain.code}|${section ?: "*"}|${mode.name.lowercase()}|${level.name.lowercase()}|$size"
+        get() = "${domain.code}|${section ?: "*"}|$size"
 }
 
-data class Question(val kind: QuestionKind, val key: String, val options: List<String>)
+data class Question(
+    val kind: QuestionKind,
+    val key: String,
+    /** Answer options for every level: the level is known only when the question is reached. */
+    val options: Map<QuizLevel, List<String>>,
+)
 
 data class QuizScore(val correct: Int, val total: Int) {
     val ratio: Double get() = if (total == 0) 0.0 else correct.toDouble() / total
@@ -40,8 +45,11 @@ object Quiz {
     const val OPTIONS_PER_QUESTION = 4
     val SIZES = listOf(10, 20, 30, 50)
 
-    /** About 10 seconds per question. */
-    fun minutesFor(size: Int): Int = maxOf(1, Math.round(size / 6f))
+    /** "All" is offered only up to this many accounts: more is not one sitting. */
+    const val MAX_SIZE = 100
+
+    /** Right answers in a row that make the next question harder. */
+    const val STREAK_TO_LEVEL_UP = 3
 
     /** Accounts that can be asked about: a real number (not a range) and a name in the current language. */
     fun pool(
@@ -54,15 +62,19 @@ object Quiz {
             (section == null || it.root.account.key == section)
     }
 
-    /** Sizes offered for a pool: the standard ones, capped by the number of accounts available. */
-    fun sizesFor(poolSize: Int): List<Int> =
-        if (poolSize > SIZES.last()) SIZES else SIZES.filter { it < poolSize } + poolSize
+    /** Sizes offered for [count] accounts. The last one is all of them, if that is at most [MAX_SIZE]. */
+    fun sizesFor(count: Int): List<Int> = SIZES.filter { it < count } + if (count <= MAX_SIZE) listOf(count) else emptyList()
 
+    /**
+     * [keys] limits the questions to these accounts (mistakes, favorites), while wrong options still come from
+     * the whole section. [only] repeats exactly these questions.
+     */
     fun generate(
         catalog: AccountCatalog,
         config: QuizConfig,
         language: AppLanguage,
         random: Random = Random.Default,
+        keys: Set<String>? = null,
         only: List<Question>? = null,
     ): List<Question> {
         val pool = pool(catalog, config.domain, config.section, language)
@@ -75,45 +87,43 @@ object Quiz {
 
         val targets: List<Pair<AccountCatalog.Entry, QuestionKind>> = only?.mapNotNull { q ->
             catalog.find(q.key)?.let { it to q.kind }
-        } ?: pool.shuffled(random).take(config.size).map { entry ->
-            val kind = when (config.mode) {
-                QuizMode.MIXED -> if (random.nextBoolean()) QuestionKind.NAME else QuestionKind.NUMBER
-                QuizMode.NAME -> QuestionKind.NAME
-                QuizMode.NUMBER -> QuestionKind.NUMBER
-            }
-            entry to if (kind == QuestionKind.NUMBER && !hasUniqueName(entry)) QuestionKind.NAME else kind
+        } ?: pool.filter { keys == null || it.account.key in keys }.shuffled(random).take(config.size).map { entry ->
+            entry to if (random.nextBoolean() && hasUniqueName(entry)) QuestionKind.NUMBER else QuestionKind.NAME
         }
 
+        // Walking up to the root for every pair of accounts would be slow on the 2600 Islamic ones.
+        val byRoot = pool.groupBy { it.root }
+        val byParent = pool.groupBy { it.parent }
+
         return targets.map { (entry, kind) ->
-            val options = (listOf(entry) + distractors(entry, pool, kind, config.level, nameOf, random)).shuffled(random)
-            Question(kind, entry.account.key, options.map { it.account.key })
+            val root = entry.root
+            val section = byRoot[root].orEmpty()
+            val group = byParent[entry.parent].orEmpty()
+            val options = QuizLevel.entries.associateWith { level ->
+                // Tried in order until three wrong answers are found.
+                val tiers = when (level) {
+                    QuizLevel.EASY -> sequenceOf({ byRoot.filterKeys { it !== root }.values.flatten() }, { pool - group.toSet() }, { pool })
+                    QuizLevel.NORMAL -> sequenceOf({ section - group.toSet() }, { section }, { pool })
+                    QuizLevel.HARD -> sequenceOf({ group }, { section }, { pool })
+                }
+                (listOf(entry) + distractors(entry, tiers, kind, nameOf, random)).shuffled(random).map { it.account.key }
+            }
+            Question(kind, entry.account.key, options)
         }
     }
 
     private fun distractors(
         entry: AccountCatalog.Entry,
-        pool: List<AccountCatalog.Entry>,
+        tiers: Sequence<() -> List<AccountCatalog.Entry>>,
         kind: QuestionKind,
-        level: QuizLevel,
         nameOf: (AccountCatalog.Entry) -> String,
         random: Random,
     ): List<AccountCatalog.Entry> {
-        val root = entry.root
-        // Tried in order until three wrong answers are found.
-        val tiers = when (level) {
-            QuizLevel.EASY -> listOf(pool.filter { it.root !== root }, pool.filter { it.parent !== entry.parent }, pool)
-            QuizLevel.NORMAL -> listOf(
-                pool.filter { it.root === root && it.parent !== entry.parent },
-                pool.filter { it.root === root },
-                pool,
-            )
-            QuizLevel.HARD -> listOf(pool.filter { it.parent === entry.parent }, pool.filter { it.root === root }, pool)
-        }
         val label = { e: AccountCatalog.Entry -> if (kind == QuestionKind.NAME) nameOf(e) else e.account.number }
         val used = mutableSetOf(label(entry))
         val result = mutableListOf<AccountCatalog.Entry>()
         for (tier in tiers) {
-            for (e in tier.shuffled(random)) {
+            for (e in tier().shuffled(random)) {
                 if (result.size == OPTIONS_PER_QUESTION - 1) return result
                 if (used.add(label(e))) result.add(e)
             }
@@ -121,12 +131,42 @@ object Quiz {
         return result
     }
 
+    /**
+     * Difficulty of the next question: starts easy, [STREAK_TO_LEVEL_UP] right answers in a row raise it,
+     * a mistake lowers it. An answer given with the 50/50 hint doesn't count towards the streak.
+     */
+    fun levelAfter(questions: List<Question>, answers: List<String>, hinted: Set<Int>): QuizLevel {
+        var level = 0
+        var streak = 0
+        answers.forEachIndexed { i, answer ->
+            if (answer != questions[i].key) {
+                level = maxOf(level - 1, 0)
+                streak = 0
+            } else if (i !in hinted && ++streak == STREAK_TO_LEVEL_UP) {
+                level = minOf(level + 1, QuizLevel.entries.lastIndex)
+                streak = 0
+            }
+        }
+        return QuizLevel.entries[level]
+    }
+
+    /** How many of the last answers in a row are right. */
+    fun streak(questions: List<Question>, answers: List<String>): Int =
+        answers.indices.reversed().takeWhile { answers[it] == questions[it].key }.size
+
+    /** Accounts to practice: a wrong answer adds one, a right answer without the hint removes it. */
+    fun mistakesAfter(mistakes: Set<String>, key: String, right: Boolean, hinted: Boolean): Set<String> = when {
+        !right -> mistakes + key
+        hinted -> mistakes
+        else -> mistakes - key
+    }
+
     fun countCorrect(questions: List<Question>, answers: List<String>): Int =
         questions.indices.count { it < answers.size && answers[it] == questions[it].key }
 
     /** The two wrong options removed by the 50/50 hint. */
-    fun pickHidden(question: Question, random: Random = Random.Default): List<String> {
-        val wrong = question.options.filter { it != question.key }.toMutableList()
+    fun pickHidden(options: List<String>, right: String, random: Random = Random.Default): List<String> {
+        val wrong = options.filter { it != right }.toMutableList()
         wrong.removeAt(random.nextInt(wrong.size))
         return wrong
     }

@@ -11,14 +11,15 @@
 
 ## Как запустить
 ```sh
-./gradlew :app:testDebugUnitTest          # unit-тесты + проверки качества данных (32 шт., все зеленые)
+./gradlew :app:testDebugUnitTest          # unit-тесты + проверки качества данных (42 шт.)
 ./gradlew :app:assembleDebug              # debug APK
 ./gradlew :app:assembleDebugAndroidTest   # только сборка UI-тестов
 ./gradlew :app:bundleRelease              # app/build/outputs/bundle/release/app-release.aab
 ./gradlew :app:lintRelease
 python3 tools/check_data.py               # быстрая проверка accounts.json
 ```
-- UI-тесты (`app/src/androidTest`) запускать **только из Android Studio** — CLI-эмулятор на этой машине падает (segfault).
+- UI-тесты (`app/src/androidTest`): из Android Studio или на GitHub (`./gradlew :app:phoneDebugAndroidTest`, эмулятор Gradle поднимает сам).
+  На этой машине CLI-эмулятор падает (segfault).
 - Переменных окружения нет. Gradle 9.6 работает на системном JDK 25 (проверено 2026-12-16); JBR Android Studio
   (`~/.local/share/android-studio/jbr`) — тоже Java 25.
 - Подпись release: файл `keystore.properties` (ключи `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) +
@@ -34,7 +35,7 @@ python3 tools/check_data.py               # быстрая проверка acco
     - `data/Account.kt` — модели: `AppLanguage`, `AccountDomain` (CREDIT, ISLAMIC, BUSINESS, BUDGET), `Localized`, `Account`.
   - `data/AccountCatalog.kt` — парсинг JSON, иерархия, разделы, поиск с нормализацией (ё, ҳ, ҷ, қ, ғ, ӣ, ӯ).
   - `data/SettingsRepository.kt` — DataStore: язык, тема, размер текста, план, избранное, недавние, онбординг, рекорды теста.
-  - `ui/FehristApp.kt` — навигация (`list`, `account/{key}`, `settings`, `quiz`); на ширине ≥720dp — две панели (список + счет).
+  - `ui/FehristApp.kt` — навигация (`list`, `account/{key}`, `settings`, `about`, `quiz`); на ширине ≥720dp — две панели (список + счет).
   - `ui/Strings.kt` — **все строки интерфейса** на TJ/RU/EN (не strings.xml); `APP_BRAND`.
   - `ui/list`, `ui/detail`, `ui/settings`, `ui/welcome` — экраны; `ui/theme/Theme.kt` — цвета (зеленый/золотой), масштаб шрифта.
   - `ui/AppIcons.kt` — 2 иконки вместо тяжелого material-icons-extended.
@@ -48,7 +49,22 @@ python3 tools/check_data.py               # быстрая проверка acco
 - `README.md` — источники данных и формат.
 
 ## Текущее состояние
-Обновлено 2026-12-19.
+Обновлено 2026-12-24.
+
+Версия 7.3 (2026-12-24, ветка `claude/project-thread-vwwisl`, versionCode 13): тест и настройки проще.
+- Старт теста — один экран: план (тот, что открыт в списке), раздел, 10/20/30/50 вопросов или «Все · N» (до 100); «Начать» закреплена внизу.
+- Выбор вида вопроса и сложности убран. Сложность подстраивается (`Quiz.levelAfter`): 3 верных подряд — сложнее,
+  ошибка — проще, ответ с подсказкой 50/50 в серию не идет. Поэтому `Question.options` хранит варианты для всех уровней.
+- «Какие счета»: все, «Ошибки · N» или «Избранное · N» (`QuizSource`). Строка появляется, только если они есть. Ошибка хранится,
+  пока на счёт не ответят верно без подсказки (`Quiz.mistakesAfter`, ключ `quiz_mistakes`). В рекорды такие тесты не идут.
+- Описание счёта раскрывается прямо в тесте и в разборе (`ui/detail/AccountDescription.kt`), отдельный экран не открывается.
+- «N подряд» — серия верных ответов от 3 (`Quiz.streak`). Лёгкий фон кнопок и чипов — `ui/Soft.kt`.
+- «Назад» (кнопка и жест) внутри теста ведет к итогу, потом к настройке: ответы не теряются (`QuizViewModel.back`).
+- Ключ рекорда теперь `план|раздел|количество`: рекорды 7.2 не показываются (они были для других уровней).
+- После ответа — только ✕/✓, группа и «Дальше». Цвета верно/неверно — `LocalAnswerColors` в `Theme.kt`, свои для каждой темы.
+- Настройки — чипы в одну строку; «О приложении» — отдельный экран `AboutScreen.kt` (маршрут `about`), там же источники и отказ
+  от гос. статуса (нужны для Google Play).
+- CI (`.github/workflows/ci.yml`): сборка, unit-тесты, lint и UI-тесты на эмуляторе в каждом PR. Debug-APK лежит в артефактах прогона.
 
 Шапка списка (2026-12-19, ветка `claude/header-quiz`): кнопка «Тест» — тональная «таблетка» с иконкой шапочки
 (`AppIcons.School`), как на вебе. [НЕ ПРОВЕРЕНО] сборка. versionCode не менялся (12): если 12 уже загружен в Play — поднять до 13.
@@ -149,8 +165,8 @@ RU/EN тексты на опечатки подробно не проверял�
    UI-тесты в Android Studio; проверить на телефоне тест и ссылку на privacy policy. Слить в main, `bundleRelease`,
    загрузить AAB 12 (7.2) в Closed testing. Скопировать `docs/play-store/privacy-policy.html` в `fehrist-privacy`.
 1. Дождаться одобрения закрытого теста → пост в Telegram-ветке взаимного тестирования, ссылка друзьям; набрать 12+ тестеров на 14 дней.
-2. Версия 7.3 (versionCode 13): правки по отзывам тестеров. Каждая новая загрузка в Play — versionCode +1.
-   Желательно 1–2 обновления за время теста.
+2. Собрать 7.3 (versionCode 13) в Android Studio: unit- и UI-тесты, пройти тест на телефоне, слить в main, `bundleRelease`,
+   загрузить в Closed testing. Это второе обновление за время теста, лучше последнее.
 3. Запустить в Android Studio `ScreenSizesTest`, `AppFlowTest`, `WelcomeTest`.
 4. После 14 дней — Apply for production (только владелец аккаунта), затем Production release.
 5. Идеи: после выхода теста — тег Test preparation в Play; экспорт плана в Excel/CSV (как в вебе).

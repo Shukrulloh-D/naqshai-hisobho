@@ -7,6 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -74,6 +75,25 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF414942),
 )
 
+/** Right and wrong answers in the quiz: calmer than the Material error red, separate for each theme. */
+data class AnswerColors(val right: Color, val rightContainer: Color, val wrong: Color, val wrongContainer: Color)
+
+private val LightAnswerColors = AnswerColors(
+    right = Color(0xFF2E7D4F),
+    rightContainer = Color(0xFFDFF0E4),
+    wrong = Color(0xFFAD4A40),
+    wrongContainer = Color(0xFFF7E6E3),
+)
+
+private val DarkAnswerColors = AnswerColors(
+    right = Color(0xFF86CFA0),
+    rightContainer = Color(0xFF1A3324),
+    wrong = Color(0xFFE3A197),
+    wrongContainer = Color(0xFF362321),
+)
+
+val LocalAnswerColors = staticCompositionLocalOf { LightAnswerColors }
+
 private val AppShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
@@ -83,7 +103,10 @@ private val AppShapes = Shapes(
 @Composable
 fun FehristTheme(darkTheme: Boolean, textScale: Float = 1f, content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, density.fontScale * textScale),
+        LocalAnswerColors provides if (darkTheme) DarkAnswerColors else LightAnswerColors,
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,
             shapes = AppShapes,

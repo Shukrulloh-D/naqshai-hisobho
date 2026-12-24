@@ -47,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -79,6 +78,9 @@ import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.ui.AppIcons
 import com.note.fehrist.ui.LocalStrings
+import com.note.fehrist.ui.SoftButton
+import com.note.fehrist.ui.softChipColors
+import com.note.fehrist.ui.softIconColors
 import com.note.fehrist.ui.welcome.AppLogo
 import kotlinx.coroutines.launch
 
@@ -154,7 +156,7 @@ fun AccountListScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(strings.quiz, style = MaterialTheme.typography.labelLarge)
                     }
-                    IconButton(onClick = onOpenSettings) {
+                    IconButton(onClick = onOpenSettings, colors = softIconColors()) {
                         Icon(Icons.Filled.Settings, contentDescription = strings.settings)
                     }
                 },
@@ -235,7 +237,7 @@ fun AccountListScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = onClearRecent) { Text(strings.clear) }
+                                SoftButton(onClick = onClearRecent) { Text(strings.clear) }
                             }
                         }
                         items(recent.take(RECENT_SHOWN), key = { "recent-" + it.account.key }, contentType = { 2 }) { entry ->
@@ -286,6 +288,7 @@ private fun DomainSelector(domains: List<AccountDomain>, selected: AccountDomain
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                 ),
@@ -313,6 +316,7 @@ private fun FilterRow(
                 selected = onlyFavorites,
                 onClick = { onOnlyFavoritesChange(!onlyFavorites) },
                 label = { Text(strings.favorites) },
+                colors = softChipColors(),
                 leadingIcon = {
                     Icon(
                         if (onlyFavorites) Icons.Filled.Star else AppIcons.StarBorder,
@@ -324,13 +328,19 @@ private fun FilterRow(
             )
         }
         item(key = "all") {
-            FilterChip(selected = section == null, onClick = { onSectionChange(null) }, label = { Text(strings.allSections) })
+            FilterChip(
+                selected = section == null,
+                onClick = { onSectionChange(null) },
+                label = { Text(strings.allSections) },
+                colors = softChipColors(),
+            )
         }
         items(sections, key = { it.account.key }) { s ->
             FilterChip(
                 selected = section == s.account.key,
                 onClick = { onSectionChange(if (section == s.account.key) null else s.account.key) },
                 label = { Text(sectionLabel(s.account.name[language]), maxLines = 1) },
+                colors = softChipColors(),
             )
         }
     }
