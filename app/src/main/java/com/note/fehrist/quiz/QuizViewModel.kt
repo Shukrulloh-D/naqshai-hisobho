@@ -89,6 +89,16 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = QuizState.Setup
     }
 
+    /** Back inside the quiz: a running quiz ends with its result, so answers are never lost. False — leave the screen. */
+    fun back(): Boolean {
+        when (_state.value) {
+            is QuizState.Setup -> return false
+            is QuizState.Play -> quit()
+            is QuizState.Result -> toSetup()
+        }
+        return true
+    }
+
     private fun finish() {
         val state = _state.value as? QuizState.Play ?: return
         val p = state.progress

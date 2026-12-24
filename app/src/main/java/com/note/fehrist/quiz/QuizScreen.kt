@@ -1,5 +1,6 @@
 package com.note.fehrist.quiz
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
@@ -11,11 +12,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +29,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,7 +45,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,10 +62,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -85,6 +102,8 @@ fun QuizScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val records by viewModel.records.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
+    val goBack = { if (!viewModel.back()) onBack() }
+    BackHandler(enabled = state !is QuizState.Setup) { goBack() }
 
     // Every screen and every new question starts from the top.
     val screenKey = when (val s = state) {
@@ -99,7 +118,7 @@ fun QuizScreen(
             TopAppBar(
                 title = { Text(strings.quiz) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = goBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
                     }
                 },
@@ -116,7 +135,15 @@ fun QuizScreen(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@Scaffold
         }
-        Column(Modifier.fillMaxSize().padding(padding).wrapContentWidth().widthIn(max = 640.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .wrapContentWidth()
+                .widthIn(max = 640.dp),
+        ) {
             when (val s = state) {
                 is QuizState.Setup -> QuizSetup(
                     catalog = catalog,
@@ -186,6 +213,8 @@ private fun ColumnScope.QuizSetup(
     var domainName by rememberSaveable { mutableStateOf(listDomain.name) }
     var section by rememberSaveable { mutableStateOf(last?.section?.takeIf { last.domain == listDomain }) }
     var wantedSize by rememberSaveable { mutableStateOf(last?.size ?: Quiz.SIZES.first()) }
+    // Text of the "own number" field; null while one of the ready sizes is chosen.
+    var customSize by rememberSaveable { mutableStateOf(last?.size?.takeIf { it !in Quiz.SIZES }?.toString()) }
 
     val domain = AccountDomain.valueOf(domainName)
     val domains = AccountDomain.entries.filter { it in catalog.domains }
@@ -202,9 +231,11 @@ private fun ColumnScope.QuizSetup(
     }
     val tooFew = poolSize < Quiz.OPTIONS_PER_QUESTION
     val sizes = Quiz.sizesFor(poolSize)
-    val size = sizes.lastOrNull { it <= wantedSize } ?: sizes.first()
-    val config = QuizConfig(domain, effectiveSection, size)
-    val note = if (tooFew) strings.quizTooFew else records.best[config.key]?.let { strings.quizBest(it.correct, it.total) }
+    val custom = customSize
+    val size = if (custom != null) Quiz.parseSize(custom, poolSize) else sizes.lastOrNull { it <= wantedSize } ?: sizes.first()
+    val config = size?.takeIf { !tooFew }?.let { QuizConfig(domain, effectiveSection, it) }
+    val note = if (tooFew) strings.quizTooFew else config?.let { records.best[it.key] }?.let { strings.quizBest(it.correct, it.total) }
+    val start = { if (config != null) onStart(config) }
 
     Page(
         scroll = scroll,
@@ -219,8 +250,8 @@ private fun ColumnScope.QuizSetup(
                 )
             }
             Button(
-                onClick = { onStart(config) },
-                enabled = !tooFew,
+                onClick = start,
+                enabled = config != null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("quiz_start"),
             ) { Text(strings.quizStart, style = MaterialTheme.typography.titleMedium) }
         },
@@ -239,15 +270,44 @@ private fun ColumnScope.QuizSetup(
             ) { section = it?.account?.key }
         }
         Setting(strings.quizStepSize) {
-            ChipRow(sizes, selected = { it == size }, label = { "$it" }) { wantedSize = it }
+            ChipRow(
+                sizes + null,
+                selected = { if (it == null) custom != null else custom == null && it == size },
+                label = { it?.toString() ?: strings.quizCustomSize },
+            ) {
+                if (it != null) wantedSize = it
+                customSize = if (it == null) custom ?: "" else null
+            }
+            if (custom != null) {
+                SizeField(custom, onChange = { customSize = it }, error = size == null && custom.isNotEmpty(), max = Quiz.maxSize(poolSize), onDone = start)
+            }
         }
     }
 }
 
 @Composable
+private fun SizeField(value: String, onChange: (String) -> Unit, error: Boolean, max: Int, onDone: () -> Unit) {
+    val strings = LocalStrings.current
+    val focus = remember { FocusRequester() }
+    // The field has just been asked for: open the keyboard. A number remembered from the last quiz doesn't need it.
+    LaunchedEffect(Unit) { if (value.isEmpty()) focus.requestFocus() }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { text -> onChange(text.filter { it in '0'..'9' }.take(3)) },
+        label = { Text(strings.quizStepSize) },
+        supportingText = { Text(strings.quizSizeRange(max)) },
+        isError = error,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { onDone() }),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("quiz_size"),
+    )
+}
+
+@Composable
 private fun Setting(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         content()
     }
 }
@@ -286,6 +346,7 @@ private fun ColumnScope.QuizQuestion(
     val hidden = progress.hidden[index].orEmpty()
     val entry = catalog.find(question.key) ?: return
     val account = entry.account
+    val haptics = LocalHapticFeedback.current
     // Option labels follow the current language, so a language change mid-quiz translates them.
     val label = { key: String ->
         val a = catalog.find(key)?.account
@@ -313,8 +374,13 @@ private fun ColumnScope.QuizQuestion(
             Text("${progress.answers.size - correct}", style = MaterialTheme.typography.labelLarge, color = colors.wrong)
         }
 
-        // A segment per question: green — right, red — wrong.
-        Row(Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        // A segment per question: green — right, red — wrong. A long quiz has no room for segments.
+        if (progress.questions.size > Quiz.SIZES.last()) {
+            LinearProgressIndicator(
+                progress = { progress.answers.size.toFloat() / progress.questions.size },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else Row(Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             progress.questions.forEachIndexed { i, q ->
                 val color = when {
                     i < progress.answers.size && progress.answers[i] == q.key -> colors.right
@@ -364,7 +430,12 @@ private fun ColumnScope.QuizQuestion(
                         key == answer -> OptionState.Wrong
                         else -> OptionState.Dim
                     },
-                    onClick = { onAnswer(key) },
+                    onClick = {
+                        haptics.performHapticFeedback(
+                            if (key == question.key) HapticFeedbackType.Confirm else HapticFeedbackType.Reject,
+                        )
+                        onAnswer(key)
+                    },
                 )
             }
         }
@@ -414,6 +485,8 @@ private fun OptionButton(number: Int, text: String, monospace: Boolean, state: O
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = state == OptionState.Idle, role = Role.Button, onClick = onClick)
+            // Screen readers announce the verdict as soon as it appears.
+            .semantics { if (state == OptionState.Right || state == OptionState.Wrong) liveRegion = LiveRegionMode.Polite }
             .testTag("quiz_option_$number"),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

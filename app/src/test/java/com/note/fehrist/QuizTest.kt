@@ -75,6 +75,41 @@ class QuizTest {
         }
     }
 
+    @Test
+    fun easyLevelTakesWrongAnswersFromOtherSections() {
+        for (q in Quiz.generate(catalog, config(), AppLanguage.RU, Random(1))) {
+            val root = catalog.find(q.key)!!.root
+            assertTrue(q.options.getValue(QuizLevel.EASY).all { it == q.key || catalog.find(it)!!.root !== root })
+        }
+    }
+
+    @Test
+    fun ownNumberOfQuestions() {
+        assertEquals(7, Quiz.parseSize("7", 858))
+        assertEquals(1, Quiz.parseSize("1", 858))
+        assertEquals(Quiz.MAX_SIZE, Quiz.parseSize("100", 858))
+        assertEquals(25, Quiz.parseSize("25", 25))
+        for (bad in listOf("", "0", "-5", "101", "abc", "1.5", "99999999999")) assertEquals(bad, null, Quiz.parseSize(bad, 858))
+        assertEquals("more than the section has", null, Quiz.parseSize("26", 25))
+        for (size in listOf(1, 7, 100)) {
+            val questions = Quiz.generate(catalog, QuizConfig(AccountDomain.ISLAMIC, null, size), AppLanguage.RU, Random(3))
+            assertEquals(size, questions.map { it.key }.distinct().size)
+        }
+    }
+
+    @Test
+    fun everySectionGivesACompleteQuiz() {
+        for (domain in AccountDomain.entries) for (section in catalog.sections(domain)) {
+            val key = section.account.key
+            val poolSize = Quiz.pool(catalog, domain, key, AppLanguage.TJ).size
+            if (poolSize < Quiz.OPTIONS_PER_QUESTION) continue
+            val size = Quiz.maxSize(poolSize)
+            val questions = Quiz.generate(catalog, QuizConfig(domain, key, size), AppLanguage.TJ, Random(5))
+            assertEquals(key, size, questions.size)
+            assertTrue(key, questions.all { q -> q.options.values.all { it.size == Quiz.OPTIONS_PER_QUESTION && q.key in it } })
+        }
+    }
+
     private fun question(key: String) = Question(QuestionKind.NAME, key, emptyMap())
 
     @Test

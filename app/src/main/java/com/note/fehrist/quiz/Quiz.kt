@@ -41,6 +41,9 @@ object Quiz {
     const val OPTIONS_PER_QUESTION = 4
     val SIZES = listOf(10, 20, 30)
 
+    /** Upper limit for a number typed by the user: more is not one sitting. */
+    const val MAX_SIZE = 100
+
     /** Right answers in a row that make the next question harder. */
     const val STREAK_TO_LEVEL_UP = 3
 
@@ -58,6 +61,12 @@ object Quiz {
     /** Sizes offered for a pool: the standard ones, capped by the number of accounts available. */
     fun sizesFor(poolSize: Int): List<Int> =
         if (poolSize > SIZES.last()) SIZES else SIZES.filter { it < poolSize } + poolSize
+
+    /** The largest number that can be typed for a pool. */
+    fun maxSize(poolSize: Int): Int = minOf(poolSize, MAX_SIZE)
+
+    /** A typed number of questions, or null if it is empty or out of range. */
+    fun parseSize(text: String, poolSize: Int): Int? = text.toIntOrNull()?.takeIf { it in 1..maxSize(poolSize) }
 
     fun generate(
         catalog: AccountCatalog,
@@ -80,9 +89,22 @@ object Quiz {
             entry to if (random.nextBoolean() && hasUniqueName(entry)) QuestionKind.NUMBER else QuestionKind.NAME
         }
 
+        // Walking up to the root for every pair of accounts would be slow on the 2600 Islamic ones.
+        val byRoot = pool.groupBy { it.root }
+        val byParent = pool.groupBy { it.parent }
+
         return targets.map { (entry, kind) ->
+            val root = entry.root
+            val section = byRoot[root].orEmpty()
+            val group = byParent[entry.parent].orEmpty()
             val options = QuizLevel.entries.associateWith { level ->
-                (listOf(entry) + distractors(entry, pool, kind, level, nameOf, random)).shuffled(random).map { it.account.key }
+                // Tried in order until three wrong answers are found.
+                val tiers = when (level) {
+                    QuizLevel.EASY -> sequenceOf({ byRoot.filterKeys { it !== root }.values.flatten() }, { pool - group.toSet() }, { pool })
+                    QuizLevel.NORMAL -> sequenceOf({ section - group.toSet() }, { section }, { pool })
+                    QuizLevel.HARD -> sequenceOf({ group }, { section }, { pool })
+                }
+                (listOf(entry) + distractors(entry, tiers, kind, nameOf, random)).shuffled(random).map { it.account.key }
             }
             Question(kind, entry.account.key, options)
         }
@@ -90,28 +112,16 @@ object Quiz {
 
     private fun distractors(
         entry: AccountCatalog.Entry,
-        pool: List<AccountCatalog.Entry>,
+        tiers: Sequence<() -> List<AccountCatalog.Entry>>,
         kind: QuestionKind,
-        level: QuizLevel,
         nameOf: (AccountCatalog.Entry) -> String,
         random: Random,
     ): List<AccountCatalog.Entry> {
-        val root = entry.root
-        // Tried in order until three wrong answers are found.
-        val tiers = when (level) {
-            QuizLevel.EASY -> listOf(pool.filter { it.root !== root }, pool.filter { it.parent !== entry.parent }, pool)
-            QuizLevel.NORMAL -> listOf(
-                pool.filter { it.root === root && it.parent !== entry.parent },
-                pool.filter { it.root === root },
-                pool,
-            )
-            QuizLevel.HARD -> listOf(pool.filter { it.parent === entry.parent }, pool.filter { it.root === root }, pool)
-        }
         val label = { e: AccountCatalog.Entry -> if (kind == QuestionKind.NAME) nameOf(e) else e.account.number }
         val used = mutableSetOf(label(entry))
         val result = mutableListOf<AccountCatalog.Entry>()
         for (tier in tiers) {
-            for (e in tier.shuffled(random)) {
+            for (e in tier().shuffled(random)) {
                 if (result.size == OPTIONS_PER_QUESTION - 1) return result
                 if (used.add(label(e))) result.add(e)
             }

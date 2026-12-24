@@ -80,6 +80,16 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Emulator that Gradle downloads and runs itself: ./gradlew :app:phoneDebugAndroidTest
+        managedDevices {
+            localDevices {
+                create("phone") {
+                    device = "Pixel 6"
+                    apiLevel = 34
+                    systemImageSource = "aosp-atd"
+                }
+            }
+        }
     }
 }
 

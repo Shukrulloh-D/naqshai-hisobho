@@ -1,6 +1,7 @@
 package com.note.fehrist
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,7 +12,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.SettingsRepository
@@ -72,6 +76,27 @@ class AppFlowTest {
             compose.onNodeWithTag("quiz_next").performClick()
         }
         waitForText(ru.quizReview)
+    }
+
+    @Test
+    fun ownNumberOfQuestionsAndBackKeepTheAnswers() {
+        waitForText(ru.appTitle)
+        compose.onNodeWithTag("open_quiz").performClick()
+        waitForText(ru.quizStart)
+        compose.onNodeWithText(ru.quizCustomSize).performScrollTo().performClick()
+        compose.onNodeWithTag("quiz_start").assertIsNotEnabled()
+        compose.onNodeWithTag("quiz_size").performTextInput("101")
+        compose.onNodeWithTag("quiz_start").assertIsNotEnabled()
+        compose.onNodeWithTag("quiz_size").performTextReplacement("3")
+        compose.onNodeWithTag("quiz_start").performClick()
+        waitForText(ru.quizProgress(1, 3))
+        compose.onNodeWithTag("quiz_next").assertIsNotEnabled()
+        compose.onNodeWithTag("quiz_option_1").performClick()
+        // Back ends the quiz with the result of the answered part, then returns to the setup.
+        Espresso.pressBack()
+        waitForText(ru.quizReview)
+        Espresso.pressBack()
+        waitForText(ru.quizStart)
     }
 
     @Test
