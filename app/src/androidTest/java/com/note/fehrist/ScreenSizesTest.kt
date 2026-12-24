@@ -44,7 +44,7 @@ class ScreenSizesTest {
     private val ru = Strings.Russian
 
     @Before
-    fun setUp() = runBlocking { SettingsRepository(app).completeOnboarding(AppLanguage.RU) }
+    fun setUp() = runBlocking<Unit> { SettingsRepository(app).completeOnboarding(AppLanguage.RU) }
 
     private fun launch(override: DeviceConfigurationOverride) {
         val viewModel = MainViewModel(app)

@@ -36,7 +36,7 @@ class AppFlowTest {
     private val ru = Strings.Russian
 
     @Before
-    fun resetSettings() = runBlocking {
+    fun resetSettings() = runBlocking<Unit> {
         val repo = SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext)
         repo.completeOnboarding(AppLanguage.RU)
         repo.setThemeMode(ThemeMode.SYSTEM)
