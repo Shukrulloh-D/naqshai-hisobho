@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.SettingsRepository
@@ -46,6 +45,8 @@ class AppFlowTest {
     private fun waitForText(text: String) {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
     }
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
     @Test
     fun searchByNumberOpensAccountDetails() {
@@ -93,9 +94,9 @@ class AppFlowTest {
         compose.onNodeWithTag("quiz_next").assertIsNotEnabled()
         compose.onNodeWithTag("quiz_option_1").performClick()
         // Back ends the quiz with the result of the answered part, then returns to the setup.
-        Espresso.pressBack()
+        pressBack()
         waitForText(ru.quizReview)
-        Espresso.pressBack()
+        pressBack()
         waitForText(ru.quizStart)
     }
 
