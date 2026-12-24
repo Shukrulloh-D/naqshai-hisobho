@@ -11,14 +11,15 @@
 
 ## Как запустить
 ```sh
-./gradlew :app:testDebugUnitTest          # unit-тесты + проверки качества данных (39 шт.)
+./gradlew :app:testDebugUnitTest          # unit-тесты + проверки качества данных (42 шт.)
 ./gradlew :app:assembleDebug              # debug APK
 ./gradlew :app:assembleDebugAndroidTest   # только сборка UI-тестов
 ./gradlew :app:bundleRelease              # app/build/outputs/bundle/release/app-release.aab
 ./gradlew :app:lintRelease
 python3 tools/check_data.py               # быстрая проверка accounts.json
 ```
-- UI-тесты (`app/src/androidTest`) запускать **только из Android Studio** — CLI-эмулятор на этой машине падает (segfault).
+- UI-тесты (`app/src/androidTest`): из Android Studio или на GitHub (`./gradlew :app:phoneDebugAndroidTest`, эмулятор Gradle поднимает сам).
+  На этой машине CLI-эмулятор падает (segfault).
 - Переменных окружения нет. Gradle 9.6 работает на системном JDK 25 (проверено 2026-12-16); JBR Android Studio
   (`~/.local/share/android-studio/jbr`) — тоже Java 25.
 - Подпись release: файл `keystore.properties` (ключи `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) +
@@ -54,12 +55,13 @@ python3 tools/check_data.py               # быстрая проверка acco
 - Старт теста — один экран: план (тот, что открыт в списке), раздел, 10/20/30 вопросов; «Начать» закреплена внизу.
 - Выбор вида вопроса и сложности убран. Сложность подстраивается (`Quiz.levelAfter`): 3 верных подряд — сложнее,
   ошибка — проще, ответ с подсказкой 50/50 в серию не идет. Поэтому `Question.options` хранит варианты для всех уровней.
+- «Своё число» вопросов: 1–100, не больше, чем счетов в разделе (`Quiz.parseSize`, `Quiz.MAX_SIZE`).
+- «Назад» (кнопка и жест) внутри теста ведет к итогу, потом к настройке: ответы не теряются (`QuizViewModel.back`).
 - Ключ рекорда теперь `план|раздел|количество`: рекорды 7.2 не показываются (они были для других уровней).
 - После ответа — только ✕/✓, группа и «Дальше». Цвета верно/неверно — `LocalAnswerColors` в `Theme.kt`, свои для каждой темы.
 - Настройки — чипы в одну строку; «О приложении» — отдельный экран `AboutScreen.kt` (маршрут `about`), там же источники и отказ
   от гос. статуса (нужны для Google Play).
-- Проверено в сессии Claude: 39 unit-тестов прошли; экраны теста и настроек скомпилированы с desktop-версией Compose и заглушками.
-  [НЕ ПРОВЕРЕНО] сборка Gradle, `FehristApp.kt`, UI-тесты, вид на телефоне: нужен Android Studio.
+- CI (`.github/workflows/ci.yml`): сборка, unit-тесты, lint и UI-тесты на эмуляторе в каждом PR. Debug-APK лежит в артефактах прогона.
 
 Шапка списка (2026-12-19, ветка `claude/header-quiz`): кнопка «Тест» — тональная «таблетка» с иконкой шапочки
 (`AppIcons.School`), как на вебе. [НЕ ПРОВЕРЕНО] сборка. versionCode не менялся (12): если 12 уже загружен в Play — поднять до 13.

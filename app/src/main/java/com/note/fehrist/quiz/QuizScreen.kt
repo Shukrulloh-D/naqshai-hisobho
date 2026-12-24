@@ -45,7 +45,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -62,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -374,13 +374,12 @@ private fun ColumnScope.QuizQuestion(
             Text("${progress.answers.size - correct}", style = MaterialTheme.typography.labelLarge, color = colors.wrong)
         }
 
-        // A segment per question: green — right, red — wrong. A long quiz has no room for segments.
-        if (progress.questions.size > Quiz.SIZES.last()) {
-            LinearProgressIndicator(
-                progress = { progress.answers.size.toFloat() / progress.questions.size },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else Row(Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        // A segment per question: green — right, red — wrong. In a long quiz gaps would eat the segments up.
+        val gap = if (progress.questions.size > Quiz.SIZES.last()) 0.dp else 2.dp
+        Row(
+            Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
             progress.questions.forEachIndexed { i, q ->
                 val color = when {
                     i < progress.answers.size && progress.answers[i] == q.key -> colors.right
@@ -388,7 +387,7 @@ private fun ColumnScope.QuizQuestion(
                     i == index -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.surfaceVariant
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().background(color, RoundedCornerShape(3.dp)))
+                Box(Modifier.weight(1f).fillMaxHeight().background(color, RoundedCornerShape(gap)))
             }
         }
 
