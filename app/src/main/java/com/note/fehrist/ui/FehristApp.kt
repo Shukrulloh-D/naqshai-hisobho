@@ -31,12 +31,14 @@ import com.note.fehrist.quiz.QuizScreen
 import com.note.fehrist.quiz.QuizViewModel
 import com.note.fehrist.ui.detail.AccountDetailScreen
 import com.note.fehrist.ui.list.AccountListScreen
+import com.note.fehrist.ui.settings.AboutScreen
 import com.note.fehrist.ui.settings.SettingsScreen
 import com.note.fehrist.ui.welcome.WelcomeScreen
 
 private object Routes {
     const val LIST = "list"
     const val SETTINGS = "settings"
+    const val ABOUT = "about"
     const val QUIZ = "quiz"
     const val DETAIL = "account/{key}"
     fun detail(key: String) = "account/$key"
@@ -154,9 +156,11 @@ fun FehristApp(viewModel: MainViewModel, settings: Settings) {
                         onThemeModeChange = { viewModel.setThemeMode(it) },
                         textSize = settings.textSize,
                         onTextSizeChange = { viewModel.setTextSize(it) },
+                        onOpenAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } },
                         onBack = ::back,
                     )
                 }
+                composable(Routes.ABOUT) { AboutScreen(onBack = ::back) }
                 composable(Routes.QUIZ) {
                     // Scoped to this screen: opening an account from the quiz and coming back keeps the progress.
                     val quizViewModel: QuizViewModel = screenViewModel()

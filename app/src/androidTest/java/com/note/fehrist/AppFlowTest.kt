@@ -61,7 +61,7 @@ class AppFlowTest {
     fun quizCanBeAnsweredToTheEnd() {
         waitForText(ru.appTitle)
         compose.onNodeWithTag("open_quiz").performClick()
-        waitForText(ru.quizStepWhat)
+        waitForText(ru.quizStart)
         compose.onNodeWithTag("quiz_start").performClick()
         waitForText(ru.quizProgress(1, 10))
         compose.onNodeWithTag("quiz_hint").performClick()
@@ -91,6 +91,14 @@ class AppFlowTest {
         waitForText(Strings.Tajik.settings)
         compose.onNodeWithContentDescription(Strings.Tajik.back).performClick()
         waitForText(Strings.Tajik.appTitle)
+    }
+
+    @Test
+    fun aboutShowsOfficialSources() {
+        waitForText(ru.appTitle)
+        compose.onNodeWithContentDescription(ru.settings).performClick()
+        compose.onNodeWithTag("open_about").performClick()
+        waitForText(ru.disclaimer)
     }
 
     @Test

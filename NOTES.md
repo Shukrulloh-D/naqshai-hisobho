@@ -11,7 +11,7 @@
 
 ## Как запустить
 ```sh
-./gradlew :app:testDebugUnitTest          # unit-тесты + проверки качества данных (32 шт., все зеленые)
+./gradlew :app:testDebugUnitTest          # unit-тесты + проверки качества данных (39 шт.)
 ./gradlew :app:assembleDebug              # debug APK
 ./gradlew :app:assembleDebugAndroidTest   # только сборка UI-тестов
 ./gradlew :app:bundleRelease              # app/build/outputs/bundle/release/app-release.aab
@@ -34,7 +34,7 @@ python3 tools/check_data.py               # быстрая проверка acco
     - `data/Account.kt` — модели: `AppLanguage`, `AccountDomain` (CREDIT, ISLAMIC, BUSINESS, BUDGET), `Localized`, `Account`.
   - `data/AccountCatalog.kt` — парсинг JSON, иерархия, разделы, поиск с нормализацией (ё, ҳ, ҷ, қ, ғ, ӣ, ӯ).
   - `data/SettingsRepository.kt` — DataStore: язык, тема, размер текста, план, избранное, недавние, онбординг, рекорды теста.
-  - `ui/FehristApp.kt` — навигация (`list`, `account/{key}`, `settings`, `quiz`); на ширине ≥720dp — две панели (список + счет).
+  - `ui/FehristApp.kt` — навигация (`list`, `account/{key}`, `settings`, `about`, `quiz`); на ширине ≥720dp — две панели (список + счет).
   - `ui/Strings.kt` — **все строки интерфейса** на TJ/RU/EN (не strings.xml); `APP_BRAND`.
   - `ui/list`, `ui/detail`, `ui/settings`, `ui/welcome` — экраны; `ui/theme/Theme.kt` — цвета (зеленый/золотой), масштаб шрифта.
   - `ui/AppIcons.kt` — 2 иконки вместо тяжелого material-icons-extended.
@@ -48,7 +48,18 @@ python3 tools/check_data.py               # быстрая проверка acco
 - `README.md` — источники данных и формат.
 
 ## Текущее состояние
-Обновлено 2026-12-19.
+Обновлено 2026-12-24.
+
+Версия 7.3 (2026-12-24, ветка `claude/project-thread-vwwisl`, versionCode 13): тест и настройки проще.
+- Старт теста — один экран: план (тот, что открыт в списке), раздел, 10/20/30 вопросов; «Начать» закреплена внизу.
+- Выбор вида вопроса и сложности убран. Сложность подстраивается (`Quiz.levelAfter`): 3 верных подряд — сложнее,
+  ошибка — проще, ответ с подсказкой 50/50 в серию не идет. Поэтому `Question.options` хранит варианты для всех уровней.
+- Ключ рекорда теперь `план|раздел|количество`: рекорды 7.2 не показываются (они были для других уровней).
+- После ответа — только ✕/✓, группа и «Дальше». Цвета верно/неверно — `LocalAnswerColors` в `Theme.kt`, свои для каждой темы.
+- Настройки — чипы в одну строку; «О приложении» — отдельный экран `AboutScreen.kt` (маршрут `about`), там же источники и отказ
+  от гос. статуса (нужны для Google Play).
+- Проверено в сессии Claude: 39 unit-тестов прошли; экраны теста и настроек скомпилированы с desktop-версией Compose и заглушками.
+  [НЕ ПРОВЕРЕНО] сборка Gradle, `FehristApp.kt`, UI-тесты, вид на телефоне: нужен Android Studio.
 
 Шапка списка (2026-12-19, ветка `claude/header-quiz`): кнопка «Тест» — тональная «таблетка» с иконкой шапочки
 (`AppIcons.School`), как на вебе. [НЕ ПРОВЕРЕНО] сборка. versionCode не менялся (12): если 12 уже загружен в Play — поднять до 13.
@@ -149,8 +160,8 @@ RU/EN тексты на опечатки подробно не проверял�
    UI-тесты в Android Studio; проверить на телефоне тест и ссылку на privacy policy. Слить в main, `bundleRelease`,
    загрузить AAB 12 (7.2) в Closed testing. Скопировать `docs/play-store/privacy-policy.html` в `fehrist-privacy`.
 1. Дождаться одобрения закрытого теста → пост в Telegram-ветке взаимного тестирования, ссылка друзьям; набрать 12+ тестеров на 14 дней.
-2. Версия 7.3 (versionCode 13): правки по отзывам тестеров. Каждая новая загрузка в Play — versionCode +1.
-   Желательно 1–2 обновления за время теста.
+2. Собрать 7.3 (versionCode 13) в Android Studio: unit- и UI-тесты, пройти тест на телефоне, слить в main, `bundleRelease`,
+   загрузить в Closed testing. Это второе обновление за время теста, лучше последнее.
 3. Запустить в Android Studio `ScreenSizesTest`, `AppFlowTest`, `WelcomeTest`.
 4. После 14 дней — Apply for production (только владелец аккаунта), затем Production release.
 5. Идеи: после выхода теста — тег Test preparation в Play; экспорт плана в Excel/CSV (как в вебе).

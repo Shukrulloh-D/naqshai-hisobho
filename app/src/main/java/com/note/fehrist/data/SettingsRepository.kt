@@ -9,8 +9,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.note.fehrist.quiz.QuizConfig
-import com.note.fehrist.quiz.QuizLevel
-import com.note.fehrist.quiz.QuizMode
 import com.note.fehrist.quiz.QuizScore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -135,8 +133,6 @@ class SettingsRepository(context: Context) {
         fun configToJson(config: QuizConfig): String = JSONObject()
             .put("domain", config.domain.name)
             .put("section", config.section ?: JSONObject.NULL)
-            .put("mode", config.mode.name)
-            .put("level", config.level.name)
             .put("size", config.size)
             .toString()
 
@@ -145,8 +141,6 @@ class SettingsRepository(context: Context) {
             QuizConfig(
                 domain = AccountDomain.valueOf(obj.getString("domain")),
                 section = if (obj.isNull("section")) null else obj.getString("section"),
-                mode = QuizMode.valueOf(obj.getString("mode")),
-                level = QuizLevel.valueOf(obj.getString("level")),
                 size = obj.getInt("size").takeIf { it > 0 } ?: return null,
             )
         }.getOrNull()

@@ -26,7 +26,13 @@ data class QuizProgress(
     /** Practice of mistakes: does not count for records. */
     val practice: Boolean = false,
     val startedAt: Long,
-)
+) {
+    /** Options of question [index] at the level the user has reached by then. */
+    fun options(index: Int): List<String> {
+        val question = questions[index]
+        return question.options.getValue(Quiz.levelAfter(questions, answers.take(index), hidden.keys))
+    }
+}
 
 sealed interface QuizState {
     data object Setup : QuizState
@@ -59,7 +65,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         if (state !is QuizState.Play) return@update state
         val p = state.progress
         if (p.answers.size > state.index || state.index in p.hidden) return@update state
-        state.copy(progress = p.copy(hidden = p.hidden + (state.index to Quiz.pickHidden(p.questions[state.index]))))
+        state.copy(progress = p.copy(hidden = p.hidden + (state.index to Quiz.pickHidden(p.options(state.index), p.questions[state.index].key))))
     }
 
     fun answer(key: String) = _state.update { state ->

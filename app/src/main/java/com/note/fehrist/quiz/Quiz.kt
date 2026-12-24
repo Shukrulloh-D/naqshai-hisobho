@@ -5,31 +5,32 @@ import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.data.AppLanguage
 import kotlin.random.Random
 
-/** MIXED — both kinds; NAME — a number is shown, pick the name; NUMBER — a name is shown, pick the number. */
-enum class QuizMode { MIXED, NAME, NUMBER }
-
 /**
  * Where wrong answers come from: EASY — other sections (clearly different), NORMAL — the same section,
- * HARD — the same group (almost identical, exam level).
+ * HARD — the same group (almost identical). Not chosen by the user: see [Quiz.levelAfter].
  */
 enum class QuizLevel { EASY, NORMAL, HARD }
 
+/** NAME — a number is shown, pick the name; NUMBER — a name is shown, pick the number. */
 enum class QuestionKind { NAME, NUMBER }
 
 data class QuizConfig(
     val domain: AccountDomain,
     /** Key of a top-level section, or null for the whole chart. */
     val section: String?,
-    val mode: QuizMode,
-    val level: QuizLevel,
     val size: Int,
 ) {
     /** Records are kept per set of settings; the format matches the web version. */
     val key: String
-        get() = "${domain.code}|${section ?: "*"}|${mode.name.lowercase()}|${level.name.lowercase()}|$size"
+        get() = "${domain.code}|${section ?: "*"}|$size"
 }
 
-data class Question(val kind: QuestionKind, val key: String, val options: List<String>)
+data class Question(
+    val kind: QuestionKind,
+    val key: String,
+    /** Answer options for every level: the level is known only when the question is reached. */
+    val options: Map<QuizLevel, List<String>>,
+)
 
 data class QuizScore(val correct: Int, val total: Int) {
     val ratio: Double get() = if (total == 0) 0.0 else correct.toDouble() / total
@@ -38,10 +39,10 @@ data class QuizScore(val correct: Int, val total: Int) {
 /** The same rules as the web version (src/features/quiz/model in naqshai-hisobho-web). */
 object Quiz {
     const val OPTIONS_PER_QUESTION = 4
-    val SIZES = listOf(10, 20, 30, 50)
+    val SIZES = listOf(10, 20, 30)
 
-    /** About 10 seconds per question. */
-    fun minutesFor(size: Int): Int = maxOf(1, Math.round(size / 6f))
+    /** Right answers in a row that make the next question harder. */
+    const val STREAK_TO_LEVEL_UP = 3
 
     /** Accounts that can be asked about: a real number (not a range) and a name in the current language. */
     fun pool(
@@ -76,17 +77,14 @@ object Quiz {
         val targets: List<Pair<AccountCatalog.Entry, QuestionKind>> = only?.mapNotNull { q ->
             catalog.find(q.key)?.let { it to q.kind }
         } ?: pool.shuffled(random).take(config.size).map { entry ->
-            val kind = when (config.mode) {
-                QuizMode.MIXED -> if (random.nextBoolean()) QuestionKind.NAME else QuestionKind.NUMBER
-                QuizMode.NAME -> QuestionKind.NAME
-                QuizMode.NUMBER -> QuestionKind.NUMBER
-            }
-            entry to if (kind == QuestionKind.NUMBER && !hasUniqueName(entry)) QuestionKind.NAME else kind
+            entry to if (random.nextBoolean() && hasUniqueName(entry)) QuestionKind.NUMBER else QuestionKind.NAME
         }
 
         return targets.map { (entry, kind) ->
-            val options = (listOf(entry) + distractors(entry, pool, kind, config.level, nameOf, random)).shuffled(random)
-            Question(kind, entry.account.key, options.map { it.account.key })
+            val options = QuizLevel.entries.associateWith { level ->
+                (listOf(entry) + distractors(entry, pool, kind, level, nameOf, random)).shuffled(random).map { it.account.key }
+            }
+            Question(kind, entry.account.key, options)
         }
     }
 
@@ -121,12 +119,31 @@ object Quiz {
         return result
     }
 
+    /**
+     * Difficulty of the next question: starts easy, [STREAK_TO_LEVEL_UP] right answers in a row raise it,
+     * a mistake lowers it. An answer given with the 50/50 hint doesn't count towards the streak.
+     */
+    fun levelAfter(questions: List<Question>, answers: List<String>, hinted: Set<Int>): QuizLevel {
+        var level = 0
+        var streak = 0
+        answers.forEachIndexed { i, answer ->
+            if (answer != questions[i].key) {
+                level = maxOf(level - 1, 0)
+                streak = 0
+            } else if (i !in hinted && ++streak == STREAK_TO_LEVEL_UP) {
+                level = minOf(level + 1, QuizLevel.entries.lastIndex)
+                streak = 0
+            }
+        }
+        return QuizLevel.entries[level]
+    }
+
     fun countCorrect(questions: List<Question>, answers: List<String>): Int =
         questions.indices.count { it < answers.size && answers[it] == questions[it].key }
 
     /** The two wrong options removed by the 50/50 hint. */
-    fun pickHidden(question: Question, random: Random = Random.Default): List<String> {
-        val wrong = question.options.filter { it != question.key }.toMutableList()
+    fun pickHidden(options: List<String>, right: String, random: Random = Random.Default): List<String> {
+        val wrong = options.filter { it != right }.toMutableList()
         wrong.removeAt(random.nextInt(wrong.size))
         return wrong
     }

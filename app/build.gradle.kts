@@ -23,8 +23,8 @@ android {
         applicationId = "tj.fehrist.hisobho"
         minSdk = 24
         targetSdk = 36
-        versionCode = 12
-        versionName = "7.2"
+        versionCode = 13
+        versionName = "7.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
