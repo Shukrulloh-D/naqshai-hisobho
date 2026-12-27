@@ -8,11 +8,16 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.note.fehrist.quiz.Memory
+import com.note.fehrist.quiz.NumberRange
 import com.note.fehrist.quiz.Quiz
 import com.note.fehrist.quiz.QuizConfig
+import com.note.fehrist.quiz.QuizMode
 import com.note.fehrist.quiz.QuizScore
+import com.note.fehrist.quiz.memoryAfter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONObject
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -36,8 +41,8 @@ data class QuizRecords(
     val best: Map<String, QuizScore> = emptyMap(),
     /** Settings of the last quiz, so they don't have to be chosen again. */
     val last: QuizConfig? = null,
-    /** Accounts answered wrong and not yet corrected (see [Quiz.mistakesAfter]). */
-    val mistakes: Set<String> = emptySet(),
+    /** What the user remembers about each account that has been asked. */
+    val memory: Map<String, Memory> = emptyMap(),
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -92,14 +97,20 @@ class SettingsRepository(context: Context) {
         QuizRecords(
             best = parseBest(prefs[QUIZ_BEST]),
             last = parseConfig(prefs[QUIZ_LAST]),
-            mistakes = prefs[QUIZ_MISTAKES].orEmpty(),
+            memory = parseMemory(prefs),
         )
     }
 
     suspend fun rememberQuizConfig(config: QuizConfig) = store.edit { it[QUIZ_LAST] = configToJson(config) }
 
-    suspend fun recordQuizAnswer(key: String, right: Boolean, hinted: Boolean) = store.edit {
-        it[QUIZ_MISTAKES] = Quiz.mistakesAfter(it[QUIZ_MISTAKES].orEmpty(), key, right, hinted)
+    /** Pairs of an account key and whether it was answered right. */
+    suspend fun recordQuizAnswers(answers: List<Pair<String, Boolean>>, hinted: Boolean, today: Int) = store.edit { prefs ->
+        val memory = parseMemory(prefs).toMutableMap()
+        for ((key, right) in answers) memoryAfter(memory[key], right, hinted, today)?.let { memory[key] = it }
+        val json = JSONObject()
+        for ((key, m) in memory) json.put(key, JSONArray().put(m.step).put(m.due))
+        prefs[QUIZ_MEMORY] = json.toString()
+        prefs.remove(QUIZ_MISTAKES)
     }
 
     /** Saves the result if it beats the record. True when an earlier record was beaten (the first result isn't one). */
@@ -131,7 +142,18 @@ class SettingsRepository(context: Context) {
         val RECENT = stringPreferencesKey("recent")
         val QUIZ_BEST = stringPreferencesKey("quiz_best")
         val QUIZ_LAST = stringPreferencesKey("quiz_last")
+        val QUIZ_MEMORY = stringPreferencesKey("quiz_memory")
+        /** Version 7.3 kept only the list of mistakes: it is moved into [QUIZ_MEMORY] with the next answer. */
         val QUIZ_MISTAKES = stringSetPreferencesKey("quiz_mistakes")
+
+        fun parseMemory(prefs: Preferences): Map<String, Memory> {
+            val memory = prefs[QUIZ_MISTAKES].orEmpty().associateWithTo(mutableMapOf()) { Memory(0, 0) }
+            runCatching {
+                val obj = JSONObject(prefs[QUIZ_MEMORY] ?: return memory)
+                for (key in obj.keys()) obj.optJSONArray(key)?.let { memory[key] = Memory(it.getInt(0), it.getInt(1)) }
+            }
+            return memory
+        }
 
         fun parseBest(json: String?): Map<String, QuizScore> = runCatching {
             val obj = JSONObject(json ?: return emptyMap())
@@ -146,6 +168,10 @@ class SettingsRepository(context: Context) {
             .put("domain", config.domain.name)
             .put("section", config.section ?: JSONObject.NULL)
             .put("size", config.size)
+            .put("mode", config.mode.name)
+            .put("timed", config.timed)
+            .put("from", config.range?.from.orEmpty())
+            .put("to", config.range?.to.orEmpty())
             .toString()
 
         fun parseConfig(json: String?): QuizConfig? = runCatching {
@@ -154,6 +180,9 @@ class SettingsRepository(context: Context) {
                 domain = AccountDomain.valueOf(obj.getString("domain")),
                 section = if (obj.isNull("section")) null else obj.getString("section"),
                 size = obj.getInt("size").takeIf { it > 0 } ?: return null,
+                mode = QuizMode.entries.firstOrNull { it.name == obj.optString("mode") } ?: QuizMode.TRAIN,
+                timed = obj.optBoolean("timed"),
+                range = NumberRange(obj.optString("from"), obj.optString("to")).takeIf { it.from.isNotEmpty() || it.to.isNotEmpty() },
             )
         }.getOrNull()
     }

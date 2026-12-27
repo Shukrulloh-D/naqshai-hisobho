@@ -104,6 +104,45 @@ class AppFlowTest {
         waitForText("${ru.quizMistakes} · 1")
     }
 
+    /** An exam on one group of accounts: answers can be left empty, and leaving asks once. */
+    @Test
+    fun examOnARangeEndsWithAGrade() {
+        waitForText(ru.appTitle)
+        compose.onNodeWithTag("open_quiz").performClick()
+        waitForText(ru.quizStart)
+        compose.onNodeWithTag("quiz_mode_EXAM").performClick()
+        compose.onNodeWithTag("quiz_from").performScrollTo().performTextInput("101")
+        compose.onNodeWithTag("quiz_to").performScrollTo().performTextInput("101")
+        compose.onNodeWithTag("quiz_start").performClick()
+        waitForText(ru.quizProgress(1, 10))
+        compose.onNodeWithTag("quiz_option_1").performClick()
+        compose.onNodeWithTag("quiz_next").performClick()
+        waitForText(ru.quizProgress(2, 10))
+        compose.onNodeWithTag("quiz_quit").performClick()
+        waitForText(ru.quizConfirmFinish)
+        compose.onNodeWithTag("quiz_quit").performClick()
+        waitForText(ru.quizReview)
+        compose.onNodeWithTag("quiz_grade").assertExists()
+    }
+
+    @Test
+    fun cardsComeBackUntilKnown() {
+        runBlocking { SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext).toggleFavorite("credit:10101") }
+        waitForText(ru.appTitle)
+        compose.onNodeWithTag("open_quiz").performClick()
+        waitForText("${ru.favorites} · 1")
+        compose.onNodeWithTag("quiz_mode_CARDS").performClick()
+        compose.onNodeWithText("${ru.favorites} · 1").performScrollTo().performClick()
+        compose.onNodeWithTag("quiz_start").performClick()
+        compose.onNodeWithTag("quiz_flip").performClick()
+        compose.onNodeWithTag("quiz_card_answer").assertExists()
+        compose.onNodeWithTag("quiz_unknown").performClick()
+        compose.onNodeWithTag("quiz_flip").performClick()
+        compose.onNodeWithTag("quiz_known").performClick()
+        waitForText(ru.quizReview)
+        waitForText(ru.quizScore(0, 1))
+    }
+
     @Test
     fun smartSearchForgivesTyposAndOffersAnotherChart() {
         waitForText(ru.appTitle)

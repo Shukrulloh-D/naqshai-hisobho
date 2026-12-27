@@ -3,12 +3,22 @@ package com.note.fehrist
 import com.note.fehrist.data.AccountCatalog
 import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.data.AppLanguage
+import com.note.fehrist.quiz.Memory
+import com.note.fehrist.quiz.NumberRange
 import com.note.fehrist.quiz.Question
 import com.note.fehrist.quiz.QuestionKind
 import com.note.fehrist.quiz.Quiz
 import com.note.fehrist.quiz.QuizConfig
 import com.note.fehrist.quiz.QuizLevel
+import com.note.fehrist.quiz.QuizMode
+import com.note.fehrist.quiz.QuizProgress
 import com.note.fehrist.quiz.QuizScore
+import com.note.fehrist.quiz.QuizSource
+import com.note.fehrist.quiz.QuizState
+import com.note.fehrist.quiz.dayNumber
+import com.note.fehrist.quiz.matches
+import com.note.fehrist.quiz.memoryAfter
+import com.note.fehrist.quiz.plainWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,11 +113,83 @@ class QuizTest {
     }
 
     @Test
-    fun mistakeStaysUntilAnsweredRightWithoutTheHint() {
-        val one = Quiz.mistakesAfter(emptySet(), "a", right = false, hinted = false)
-        assertEquals(setOf("a"), one)
-        assertEquals(one, Quiz.mistakesAfter(one, "a", right = true, hinted = true))
-        assertEquals(emptySet<String>(), Quiz.mistakesAfter(one, "a", right = true, hinted = false))
+    fun rangeTakesWholeGroupsFromTheBeginningOfANumber() {
+        val numbers = listOf("10100", "10101", "10299", "10300", "20100")
+        fun pick(from: String, to: String) = numbers.filter { it in NumberRange(from, to) }
+        assertEquals(listOf("10101", "10299", "10300"), pick("10101", "10300"))
+        assertEquals(listOf("10100", "10101", "10299"), pick("101", "102"))
+        assertEquals(listOf("10300", "20100"), pick("10300", ""))
+        assertEquals(listOf("10100"), pick("", "10100"))
+        assertTrue(pick("20100", "10100").isEmpty())
+    }
+
+    @Test
+    fun memoryBringsAnAccountBackLessAndLessOften() {
+        val wrong = memoryAfter(null, right = false, hinted = false, today = 10)
+        assertEquals(Memory(0, 10), wrong)
+        assertEquals(wrong, memoryAfter(wrong, right = true, hinted = true, today = 10))
+        val first = memoryAfter(wrong, right = true, hinted = false, today = 10)
+        assertEquals(Memory(1, 11), first)
+        // Too early: nothing changes. In time: the next step.
+        assertEquals(first, memoryAfter(first, right = true, hinted = false, today = 10))
+        assertEquals(Memory(2, 14), memoryAfter(first, right = true, hinted = false, today = 11))
+        assertEquals(Memory(6, 110), memoryAfter(Memory(6, 20), right = true, hinted = false, today = 20))
+        assertEquals(Memory(0, 11), memoryAfter(first, right = false, hinted = false, today = 11))
+    }
+
+    @Test
+    fun sourcesFollowTheMemory() {
+        val memory = mapOf("wrong" to Memory(0, 5), "due" to Memory(1, 10), "later" to Memory(2, 11))
+        fun pick(source: QuizSource) = listOf("new", "wrong", "due", "later").filter { source.matches(it, memory, setOf("later"), 10) }
+        assertEquals(4, pick(QuizSource.ALL).size)
+        assertEquals(listOf("new"), pick(QuizSource.NEW))
+        assertEquals(listOf("wrong"), pick(QuizSource.MISTAKES))
+        assertEquals(listOf("due"), pick(QuizSource.REVIEW))
+        assertEquals(listOf("later"), pick(QuizSource.FAVORITES))
+    }
+
+    @Test
+    fun aNewDayStartsAtLocalMidnight() {
+        val dushanbe = java.util.TimeZone.getTimeZone("GMT+5")
+        val midnight = 19 * 3_600_000L
+        assertEquals(0, dayNumber(midnight - 1, dushanbe))
+        assertEquals(1, dayNumber(midnight, dushanbe))
+    }
+
+    private fun progress(mode: QuizMode) =
+        QuizProgress(config().copy(mode = mode), Quiz.generate(catalog, config().copy(size = 3), AppLanguage.RU, Random(3)), startedAt = 0)
+
+    @Test
+    fun examCountsUnansweredQuestionsAndLetsAnswersChange() {
+        val exam = progress(QuizMode.EXAM)
+        assertFalse(exam.started)
+        val key = exam.questions[1].key
+        val answered = exam.withAnswer(1, "x").withAnswer(1, key)
+        assertEquals(listOf(null, key, null), answered.answers)
+        assertTrue(answered.isRight(1))
+        assertEquals(listOf(0, 1, 2), answered.scored)
+        assertEquals(exam.questions[0].options[QuizLevel.NORMAL], exam.options(0))
+        assertEquals(5, Quiz.examMinutes(10))
+        assertEquals(1, Quiz.examMinutes(1))
+        assertEquals(listOf(2, 3, 4, 5), listOf(55, 56, 71, 86).map(Quiz::grade))
+    }
+
+    @Test
+    fun unknownCardComesBackButOnlyTheFirstTryCounts() {
+        var cards = QuizState.Cards(progress(QuizMode.CARDS), listOf(0, 1, 2))
+        cards = cards.graded(false)
+        assertEquals(listOf(1, 2, 0), cards.queue)
+        assertEquals(listOf(0), cards.progress.scored)
+        repeat(3) { cards = cards.graded(true) }
+        assertTrue(cards.queue.isEmpty())
+        assertEquals(listOf(1, 2), cards.progress.scored.filter(cards.progress::isRight))
+    }
+
+    @Test
+    fun plainWordsCoverEverySection() {
+        for (domain in AccountDomain.entries) for (section in catalog.sections(domain)) {
+            assertTrue(section.account.key, plainWords(section) != null)
+        }
     }
 
     @Test
@@ -166,5 +248,7 @@ class QuizTest {
         assertEquals(1, Quiz.countCorrect(q, listOf("a", "x")))
         assertEquals(1, Quiz.countCorrect(q, listOf("a")))
         assertEquals("credit|*|10", QuizConfig(AccountDomain.CREDIT, null, 10).key)
+        val exam = QuizConfig(AccountDomain.CREDIT, null, 10, mode = QuizMode.EXAM, range = NumberRange("101", ""))
+        assertEquals("exam|credit|*|10|101-", exam.key)
     }
 }

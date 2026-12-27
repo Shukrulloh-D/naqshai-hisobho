@@ -14,8 +14,18 @@ enum class QuizLevel { EASY, NORMAL, HARD }
 /** NAME — a number is shown, pick the name; NUMBER — a name is shown, pick the number. */
 enum class QuestionKind { NAME, NUMBER }
 
-/** Which accounts are asked about: all of them, the ones answered wrong before, or the favorites. */
-enum class QuizSource { ALL, MISTAKES, FAVORITES }
+/** TRAIN — the answer is shown at once; EXAM — answers and the grade at the end; CARDS — recall, then flip. */
+enum class QuizMode { TRAIN, EXAM, CARDS }
+
+/** Which accounts are asked about, see [matches]. */
+enum class QuizSource { ALL, NEW, MISTAKES, REVIEW, FAVORITES }
+
+/** Account numbers "from" and "to"; an empty side has no limit. The beginning of a number is enough, see [contains]. */
+data class NumberRange(val from: String, val to: String) {
+    /** An incomplete number is a whole group: from 101 to 102 means 10100–10299. */
+    operator fun contains(number: String): Boolean =
+        (from.isEmpty() || number >= from.padEnd(number.length, '0')) && (to.isEmpty() || number <= to.padEnd(number.length, '9'))
+}
 
 data class QuizConfig(
     val domain: AccountDomain,
@@ -23,10 +33,18 @@ data class QuizConfig(
     val section: String?,
     val size: Int,
     val source: QuizSource = QuizSource.ALL,
+    val mode: QuizMode = QuizMode.TRAIN,
+    /** An exam with a time limit, see [Quiz.examMinutes]. */
+    val timed: Boolean = false,
+    val range: NumberRange? = null,
 ) {
     /** Records are kept per set of settings; the format matches the web version. */
     val key: String
-        get() = "${domain.code}|${section ?: "*"}|$size"
+        get() {
+            val exam = if (mode == QuizMode.EXAM) "exam|" else ""
+            val numbers = range?.let { "|${it.from}-${it.to}" }.orEmpty()
+            return "$exam${domain.code}|${section ?: "*"}|$size$numbers"
+        }
 }
 
 data class Question(
@@ -66,7 +84,7 @@ object Quiz {
     fun sizesFor(count: Int): List<Int> = SIZES.filter { it < count } + if (count <= MAX_SIZE) listOf(count) else emptyList()
 
     /**
-     * [keys] limits the questions to these accounts (mistakes, favorites), while wrong options still come from
+     * [keys] limits the questions to these accounts (a range, mistakes, favorites), while wrong options still come from
      * the whole section. [only] repeats exactly these questions.
      */
     fun generate(
@@ -135,7 +153,7 @@ object Quiz {
      * Difficulty of the next question: starts easy, [STREAK_TO_LEVEL_UP] right answers in a row raise it,
      * a mistake lowers it. An answer given with the 50/50 hint doesn't count towards the streak.
      */
-    fun levelAfter(questions: List<Question>, answers: List<String>, hinted: Set<Int>): QuizLevel {
+    fun levelAfter(questions: List<Question>, answers: List<String?>, hinted: Set<Int>): QuizLevel {
         var level = 0
         var streak = 0
         answers.forEachIndexed { i, answer ->
@@ -151,17 +169,21 @@ object Quiz {
     }
 
     /** How many of the last answers in a row are right. */
-    fun streak(questions: List<Question>, answers: List<String>): Int =
+    fun streak(questions: List<Question>, answers: List<String?>): Int =
         answers.indices.reversed().takeWhile { answers[it] == questions[it].key }.size
 
-    /** Accounts to practice: a wrong answer adds one, a right answer without the hint removes it. */
-    fun mistakesAfter(mistakes: Set<String>, key: String, right: Boolean, hinted: Boolean): Set<String> = when {
-        !right -> mistakes + key
-        hinted -> mistakes
-        else -> mistakes - key
+    /** Half a minute per question. */
+    fun examMinutes(questions: Int): Int = maxOf(1, (questions + 1) / 2)
+
+    /** The five-point grade for a share of right answers. */
+    fun grade(percent: Int): Int = when {
+        percent >= 86 -> 5
+        percent >= 71 -> 4
+        percent >= 56 -> 3
+        else -> 2
     }
 
-    fun countCorrect(questions: List<Question>, answers: List<String>): Int =
+    fun countCorrect(questions: List<Question>, answers: List<String?>): Int =
         questions.indices.count { it < answers.size && answers[it] == questions[it].key }
 
     /** The two wrong options removed by the 50/50 hint. */
