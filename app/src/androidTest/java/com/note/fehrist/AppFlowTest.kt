@@ -3,6 +3,7 @@ package com.note.fehrist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,6 +58,8 @@ class AppFlowTest {
         compose.onAllNodesWithText("Касса – национальная валюта").onFirst().performClick()
 
         waitForText(ru.description)
+        // The description comes first, the names in other languages are below it.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Cash on hand – national currency"))
         compose.onNodeWithText("Cash on hand – national currency").assertIsDisplayed()
         compose.onNodeWithContentDescription(ru.back).performClick()
         waitForText(ru.appTitle)
@@ -168,6 +172,8 @@ class AppFlowTest {
         compose.onNodeWithText(ru.businessDomain).performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("open_entries")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("open_entries").performScrollTo().performClick()
+        // The list opens from its first topic.
+        waitForText("Товары")
         compose.onNodeWithTag("entries_search").performTextInput("выплата зарплаты")
         waitForText("Выплата зарплаты")
         compose.onNodeWithText("10100").performClick()
