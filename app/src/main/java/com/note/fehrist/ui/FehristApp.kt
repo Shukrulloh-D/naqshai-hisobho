@@ -1,9 +1,11 @@
 package com.note.fehrist.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -112,15 +115,22 @@ fun FehristApp(viewModel: MainViewModel, settings: Settings) {
                     } else {
                         Row(Modifier.fillMaxSize()) {
                             Box(Modifier.width(ListPaneWidth).fillMaxHeight()) { list() }
-                            VerticalDivider()
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Box(Modifier.weight(1f).fillMaxHeight().testTag("detail_pane")) {
                                 val key = selected
                                 if (key == null) {
-                                    Text(
-                                        strings.chooseAccount,
-                                        modifier = Modifier.align(Alignment.Center),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    Column(Modifier.align(Alignment.Center).padding(32.dp)) {
+                                        Text(
+                                            strings.domainFull(settings.domain),
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            strings.chooseAccount,
+                                            modifier = Modifier.padding(top = 8.dp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 } else {
                                     AccountDetailScreen(
                                         loading = catalog == null,

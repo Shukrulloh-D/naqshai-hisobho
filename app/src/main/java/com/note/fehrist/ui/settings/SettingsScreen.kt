@@ -17,10 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.TextSize
@@ -58,22 +58,15 @@ fun SettingsScreen(
     val uriHandler = LocalUriHandler.current
 
     SettingsPage(strings.settings, onBack) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Choice(strings.language, AppLanguage.entries, language, { it.nativeName }, onLanguageChange)
-                Choice(strings.theme, ThemeMode.entries, themeMode, strings::themeMode, onThemeModeChange)
-                Choice(strings.textSize, TextSize.entries, textSize, strings.textSizeName, onTextSizeChange)
-            }
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
+        Choice(strings.language, AppLanguage.entries, language, { it.nativeName }, onLanguageChange)
+        Choice(strings.theme, ThemeMode.entries, themeMode, strings::themeMode, onThemeModeChange)
+        Choice(strings.textSize, TextSize.entries, textSize, strings.textSizeName, onTextSizeChange)
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             LinkRow(strings.feedbackButton, strings.feedbackHint) { uriHandler.openUri(TELEGRAM_URL) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             LinkRow(strings.about, strings.sourcesTitle, Modifier.testTag("open_about"), onOpenAbout)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -85,7 +78,7 @@ internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composabl
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = { Text(title, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, colors = softIconColors()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = LocalStrings.current.back)
@@ -112,7 +105,7 @@ internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composabl
 @Composable
 private fun <T> Choice(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Column {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(title, style = MaterialTheme.typography.titleMedium)
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { option ->
                 FilterChip(
@@ -132,13 +125,13 @@ private fun LinkRow(title: String, hint: String, modifier: Modifier = Modifier, 
         modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(16.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.note.fehrist.BuildConfig
 import com.note.fehrist.data.AccountDomain
@@ -38,7 +39,7 @@ fun AboutScreen(onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogo(size = 48)
             Spacer(Modifier.width(12.dp))
-            Text(APP_BRAND, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(APP_BRAND, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         Text(strings.aboutText, style = MaterialTheme.typography.bodyMedium)
         Text(strings.legalBasisTitle, style = MaterialTheme.typography.titleSmall)

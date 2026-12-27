@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +29,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -44,11 +50,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -62,12 +67,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -81,10 +87,9 @@ import com.note.fehrist.ui.LocalStrings
 import com.note.fehrist.ui.SoftButton
 import com.note.fehrist.ui.softChipColors
 import com.note.fehrist.ui.softIconColors
+import com.note.fehrist.ui.theme.LocalHighlightColors
 import com.note.fehrist.ui.welcome.AppLogo
 import kotlinx.coroutines.launch
-
-val FavoriteColor = Color(0xFFF5B400)
 
 private const val RECENT_SHOWN = 5
 
@@ -146,9 +151,9 @@ fun AccountListScreen(
                     }
                 },
                 actions = {
-                    // A tonal pill with an icon, like the quiz button in the web header.
                     FilledTonalButton(
                         onClick = onOpenQuiz,
+                        shape = MaterialTheme.shapes.small,
                         contentPadding = PaddingValues(start = 10.dp, end = 14.dp),
                         modifier = Modifier.height(36.dp).testTag("open_quiz"),
                     ) {
@@ -180,18 +185,12 @@ fun AccountListScreen(
         ) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 SearchField(query, onQueryChange, onSearch = { focusManager.clearFocus() })
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(4.dp))
                 if (availableDomains.size > 1) {
                     DomainSelector(
                         domains = AccountDomain.entries.filter { it in availableDomains },
                         selected = domain,
                         onSelect = onDomainChange,
-                    )
-                    Text(
-                        strings.domainFull(domain),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp, start = 4.dp),
                     )
                 }
             }
@@ -208,7 +207,7 @@ fun AccountListScreen(
                     if (flat) strings.foundCount(items.size) else strings.accountsCount(items.size),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
+                    modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -228,13 +227,13 @@ fun AccountListScreen(
                     if (showRecent) {
                         item(key = "recent-title", contentType = "title") {
                             Row(
-                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     strings.recent,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                 )
                                 SoftButton(onClick = onClearRecent) { Text(strings.clear) }
@@ -251,7 +250,7 @@ fun AccountListScreen(
                             )
                         }
                         item(key = "recent-divider", contentType = "divider") {
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                     items(items, key = { it.account.key }, contentType = { if (it.depth == 0) 0 else 1 }) { entry ->
@@ -264,6 +263,7 @@ fun AccountListScreen(
                             onToggleFavorite = { onToggleFavorite(entry.account.key) },
                             onClick = { onOpenAccount(entry.account.key) },
                         )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -271,29 +271,40 @@ fun AccountListScreen(
     }
 }
 
-/** Chart switch: chips scroll horizontally, so four charts fit any width and any font size. */
+/** Chart switch: underlined tabs. The row scrolls, and the selected tab stays visible at any width and font size. */
 @Composable
 private fun DomainSelector(domains: List<AccountDomain>, selected: AccountDomain, onSelect: (AccountDomain) -> Unit) {
     val strings = LocalStrings.current
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("domains")) {
-        items(domains, key = { it.code }) { d ->
-            FilterChip(
-                selected = d == selected,
-                onClick = { onSelect(d) },
-                label = {
-                    Text(
-                        strings.domainShort(d),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(vertical = 6.dp),
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
-        }
+    Row(
+        Modifier.testTag("domains").horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        domains.forEach { DomainTab(strings.domainShort(it), it == selected) { onSelect(it) } }
+    }
+}
+
+@Composable
+private fun DomainTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) intoView.bringIntoView() }
+    Box(
+        Modifier
+            .bringIntoViewRequester(intoView)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .drawBehind {
+                val line = 3.dp.toPx()
+                if (selected) drawRect(colors.primary, Offset(0f, size.height - line), Size(size.width, line))
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+        )
     }
 }
 
@@ -321,7 +332,7 @@ private fun FilterRow(
                     Icon(
                         if (onlyFavorites) Icons.Filled.Star else AppIcons.StarBorder,
                         contentDescription = null,
-                        tint = if (onlyFavorites) FavoriteColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (onlyFavorites) LocalHighlightColors.current.star else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(FilterChipDefaults.IconSize),
                     )
                 },
@@ -355,7 +366,7 @@ fun sectionLabel(name: String): String {
 @Composable
 private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch: () -> Unit) {
     val strings = LocalStrings.current
-    TextField(
+    OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth().testTag("search"),
@@ -369,33 +380,21 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
+        shape = MaterialTheme.shapes.small,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
     )
 }
 
+/** Numbers form a straight column, as in a printed chart. */
 @Composable
-fun NumberBadge(number: String, strong: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
+fun AccountNumber(number: String) {
     Text(
         number,
-        modifier = Modifier
-            .widthIn(min = 72.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (strong) colors.primary else colors.primaryContainer)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        style = MaterialTheme.typography.titleSmall,
-        fontFamily = FontFamily.Monospace,
+        modifier = Modifier.widthIn(min = 64.dp),
+        style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
-        color = if (strong) colors.onPrimary else colors.onPrimaryContainer,
-        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.primary,
     )
 }
 
@@ -420,8 +419,8 @@ private fun AccountRow(
             .fillMaxWidth()
             .then(
                 when {
-                    selected -> Modifier.background(colors.secondaryContainer)
-                    isHeader -> Modifier.background(colors.surfaceContainer)
+                    selected -> Modifier.background(LocalHighlightColors.current.marker)
+                    isHeader -> Modifier.background(colors.surfaceContainerLow)
                     else -> Modifier
                 }
             )
@@ -429,7 +428,7 @@ private fun AccountRow(
             .padding(start = 16.dp + indent, end = 4.dp, top = if (isHeader) 12.dp else 10.dp, bottom = if (isHeader) 12.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NumberBadge(account.number, strong = isHeader)
+        AccountNumber(account.number)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -453,7 +452,7 @@ private fun AccountRow(
             Icon(
                 if (isFavorite) Icons.Filled.Star else AppIcons.StarBorder,
                 contentDescription = if (isFavorite) strings.removeFromFavorites else strings.addToFavorites,
-                tint = if (isFavorite) FavoriteColor else colors.outline,
+                tint = if (isFavorite) LocalHighlightColors.current.star else colors.outline,
             )
         }
     }
