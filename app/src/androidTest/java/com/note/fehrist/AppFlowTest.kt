@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.SettingsRepository
@@ -102,6 +103,17 @@ class AppFlowTest {
         waitForText(ru.quizReview)
         pressBack()
         waitForText("${ru.quizMistakes} · 1")
+    }
+
+    @Test
+    fun smartSearchForgivesTyposAndOffersAnotherChart() {
+        waitForText(ru.appTitle)
+        compose.onNodeWithTag("search").performTextInput("камандировка")
+        waitForText("Командировочные и транспортные расходы")
+        compose.onNodeWithTag("search").performTextReplacement("мурабаха")
+        waitForText(ru.nothingFound)
+        compose.onNodeWithTag("elsewhere_islamic").performClick()
+        waitForText("Финансирование по мурабаха")
     }
 
     @Test

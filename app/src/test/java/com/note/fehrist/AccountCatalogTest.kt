@@ -86,31 +86,31 @@ class AccountCatalogTest {
 
     @Test
     fun searchCanBeLimitedToOneSection() {
-        val all = catalog.search(AccountDomain.CREDIT, "", AppLanguage.RU, section = "credit:10000")
+        val all = catalog.search(AccountDomain.CREDIT, "", AppLanguage.RU, section = "credit:10000").entries
         assertEquals(listOf("10000", "10100", "10101", "10105", "10200"), all.map { it.account.number })
-        assertTrue(catalog.search(AccountDomain.CREDIT, "Обязательства", AppLanguage.RU, section = "credit:10000").isEmpty())
+        assertTrue(catalog.search(AccountDomain.CREDIT, "Обязательства", AppLanguage.RU, section = "credit:10000").entries.isEmpty())
     }
 
     @Test
     fun emptyQueryReturnsEverything() {
-        assertEquals(6, catalog.search(AccountDomain.CREDIT, "  ", AppLanguage.RU).size)
+        assertEquals(6, catalog.search(AccountDomain.CREDIT, "  ", AppLanguage.RU).entries.size)
     }
 
     @Test
     fun numberPrefixMatchesComeFirst() {
-        val result = catalog.search(AccountDomain.CREDIT, "101", AppLanguage.RU).map { it.account.number }
+        val result = catalog.search(AccountDomain.CREDIT, "101", AppLanguage.RU).entries.map { it.account.number }
         assertEquals(listOf("10100", "10101", "10105"), result)
     }
 
     @Test
     fun nameMatchesRankAboveDescriptionMatches() {
-        val result = catalog.search(AccountDomain.CREDIT, "наличность", AppLanguage.RU).map { it.account.number }
+        val result = catalog.search(AccountDomain.CREDIT, "наличность", AppLanguage.RU).entries.map { it.account.number }
         assertEquals(listOf("10100", "10101"), result)
     }
 
     @Test
     fun allTermsMustMatch() {
-        val result = catalog.search(AccountDomain.CREDIT, "касса иностранная", AppLanguage.RU).map { it.account.number }
+        val result = catalog.search(AccountDomain.CREDIT, "касса иностранная", AppLanguage.RU).entries.map { it.account.number }
         assertEquals(listOf("10105"), result)
     }
 
@@ -119,12 +119,12 @@ class AccountCatalogTest {
         assertEquals("елка", AccountCatalog.normalize("ЁЛКА"))
         assertEquals("хисоби кутохмуддат", AccountCatalog.normalize("Ҳисоби  кӯтоҳмуддат"))
         assertEquals("чек к г и", AccountCatalog.normalize("Ҷек Қ Ғ Ӣ"))
-        assertTrue(catalog.search(AccountDomain.CREDIT, "КАССА", AppLanguage.RU).isNotEmpty())
+        assertTrue(catalog.search(AccountDomain.CREDIT, "КАССА", AppLanguage.RU).entries.isNotEmpty())
     }
 
     @Test
     fun searchIncludesOtherLanguages() {
-        val result = catalog.search(AccountDomain.CREDIT, "Активы en", AppLanguage.TJ).map { it.account.number }
+        val result = catalog.search(AccountDomain.CREDIT, "Активы en", AppLanguage.TJ).entries.map { it.account.number }
         assertEquals(listOf("10000"), result)
     }
 

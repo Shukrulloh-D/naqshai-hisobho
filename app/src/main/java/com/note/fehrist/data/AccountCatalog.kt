@@ -1,7 +1,10 @@
 package com.note.fehrist.data
 
+import com.note.fehrist.data.search.SearchIndex
+import com.note.fehrist.data.search.SearchResult
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Immutable, pre-indexed chart of accounts.
@@ -16,7 +19,6 @@ class AccountCatalog(accounts: List<Account>) {
         val account: Account,
         val parent: Entry?,
         val depth: Int,
-        internal val searchIndex: String,
     ) {
         val children = mutableListOf<Entry>()
 
@@ -31,6 +33,9 @@ class AccountCatalog(accounts: List<Account>) {
 
     private val byDomain: Map<AccountDomain, List<Entry>>
     private val byKey: Map<String, Entry>
+
+    /** Built on the first search in a chart, so that opening the app stays fast. */
+    private val indexes = ConcurrentHashMap<AccountDomain, SearchIndex>()
 
     init {
         val result = mutableMapOf<AccountDomain, List<Entry>>()
@@ -55,7 +60,7 @@ class AccountCatalog(accounts: List<Account>) {
                 stack.removeAt(stack.lastIndex)
             }
             val parent = stack.lastOrNull()
-            Entry(account, parent, stack.size, buildSearchIndex(account)).also {
+            Entry(account, parent, stack.size).also {
                 parent?.children?.add(it)
                 stack.add(it)
             }
@@ -68,7 +73,7 @@ class AccountCatalog(accounts: List<Account>) {
         return list.map { account ->
             val parent = account.parentNumber?.let { byNumber[it] }
             val depth = if (parent == null) 0 else parent.depth + 1
-            Entry(account, parent, depth, buildSearchIndex(account)).also {
+            Entry(account, parent, depth).also {
                 parent?.children?.add(it)
                 byNumber[account.number] = it
             }
@@ -83,32 +88,21 @@ class AccountCatalog(accounts: List<Account>) {
     fun sections(domain: AccountDomain): List<Entry> = entries(domain).filter { it.parent == null }
 
     /**
-     * Ranked search inside one domain. Number-prefix matches come first, then matches in the
-     * account name, then matches in the description. Case, «ё» and Tajik-specific letters are
-     * folded, so «хисоб» finds «ҳисоб».
+     * Smart search inside one domain: word endings, typos, synonyms, wrong keyboard layout.
+     * The order and the rules are described in [SearchIndex].
      */
-    fun search(domain: AccountDomain, query: String, language: AppLanguage, section: String? = null): List<Entry> {
-        val scope = if (section == null) entries(domain) else entries(domain).filter { it.root.account.key == section }
-        val q = normalize(query.trim())
-        if (q.isEmpty()) return scope
-        val digits = q.filter { !it.isWhitespace() }
-        val numberQuery = digits.isNotEmpty() && digits.all { it.isDigit() }
-        val terms = q.split(' ').filter { it.isNotEmpty() }
-
-        val ranked = ArrayList<Pair<Int, Entry>>()
-        for (entry in scope) {
-            val rank = when {
-                numberQuery && entry.account.number.startsWith(digits) -> 0
-                numberQuery && entry.account.number.contains(digits) -> 1
-                terms.all { normalize(entry.account.name[language]).contains(it) } -> 2
-                terms.all { entry.searchIndex.contains(it) } -> 3
-                else -> continue
-            }
-            ranked += rank to entry
-        }
-        // sortedBy is stable, so accounts keep their numeric order inside one rank.
-        return ranked.sortedBy { it.first }.map { it.second }
+    fun search(domain: AccountDomain, query: String, language: AppLanguage, section: String? = null): SearchResult {
+        val result = if (query.isBlank()) SearchResult(entries(domain)) else index(domain).search(query, language)
+        if (section == null) return result
+        return SearchResult(result.entries.filter { it.root.account.key == section }, result.marks)
     }
+
+    /** Builds the search index ahead of time, so that the first letter typed does not wait for it. */
+    fun warmUp(domain: AccountDomain) {
+        index(domain)
+    }
+
+    private fun index(domain: AccountDomain): SearchIndex = indexes.getOrPut(domain) { SearchIndex(entries(domain)) }
 
     companion object {
         private val FOLD = mapOf(
@@ -131,14 +125,6 @@ class AccountCatalog(accounts: List<Account>) {
             }
             return sb.toString()
         }
-
-        private fun buildSearchIndex(account: Account): String = normalize(
-            listOf(
-                account.number,
-                account.name.tj, account.name.ru, account.name.en,
-                account.description.tj, account.description.ru, account.description.en,
-            ).joinToString(" ")
-        )
 
         /** Parses the bundled `accounts.json`. Records with an unknown domain or no number are skipped. */
         fun parse(json: String): List<Account> {
