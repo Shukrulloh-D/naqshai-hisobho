@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -55,9 +57,13 @@ import com.note.fehrist.ui.AppIcons
 import com.note.fehrist.ui.LocalStrings
 import com.note.fehrist.ui.Strings
 import com.note.fehrist.ui.list.AccountNumber
+import com.note.fehrist.ui.list.sectionLabel
 import com.note.fehrist.ui.softIconColors
 import com.note.fehrist.ui.theme.LocalHighlightColors
 import kotlinx.coroutines.launch
+
+/** The large number and the name come right after the path. */
+private const val HEADER_INDEX = 1
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,8 +82,7 @@ fun AccountDetailScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
-    val headerIndex = if (entry?.ancestors.isNullOrEmpty()) 0 else 1
-    val headerScrolledAway by remember(headerIndex) { derivedStateOf { listState.firstVisibleItemIndex > headerIndex } }
+    val headerScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex > HEADER_INDEX } }
 
     Scaffold(
         topBar = {
@@ -143,34 +148,11 @@ fun AccountDetailScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            if (entry.ancestors.isNotEmpty()) {
-                item(key = "path") {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        entry.ancestors.forEach { ancestor ->
-                            Text(
-                                "${ancestor.account.number} · ${ancestor.account.name[language]}",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenAccount(ancestor.account.key) }
-                                    .padding(vertical = 4.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
+            item(key = "path") { Path(entry, language, onOpenAccount) }
 
             item(key = "header") {
                 SelectionContainer {
                     Column {
-                        Text(
-                            strings.domainFull(account.domain),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         Text(
                             account.number,
                             style = MaterialTheme.typography.displaySmall,
@@ -183,23 +165,6 @@ fun AccountDetailScreen(
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        AppLanguage.entries.filter { it != language }.forEach { other ->
-                            Row(Modifier.padding(vertical = 3.dp)) {
-                                Text(
-                                    other.nativeName,
-                                    modifier = Modifier.widthIn(min = 72.dp).alignByBaseline(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    account.name[other],
-                                    modifier = Modifier.weight(1f).alignByBaseline(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -225,6 +190,31 @@ fun AccountDetailScreen(
                 }
             }
 
+            item(key = "translations") {
+                Section(strings.inOtherLanguages) {
+                    SelectionContainer {
+                        Column {
+                            AppLanguage.entries.filter { it != language }.forEach { other ->
+                                Row(Modifier.padding(vertical = 3.dp)) {
+                                    Text(
+                                        other.nativeName,
+                                        modifier = Modifier.widthIn(min = 72.dp).alignByBaseline(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        account.name[other],
+                                        modifier = Modifier.weight(1f).alignByBaseline(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (entry.children.isNotEmpty()) {
                 item(key = "children") {
                     Section("${strings.subaccounts} · ${entry.children.size}") {
@@ -234,6 +224,34 @@ fun AccountDetailScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Where the account is in the chart: "Кредитные › Активы › Ссуды". Every step but the chart opens its group. */
+@Composable
+private fun Path(entry: AccountCatalog.Entry, language: AppLanguage, onOpenAccount: (String) -> Unit) {
+    val strings = LocalStrings.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(strings.domainShort(entry.account.domain), style = MaterialTheme.typography.bodyMedium, color = muted)
+        entry.ancestors.forEach { ancestor ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.padding(horizontal = 2.dp).size(18.dp),
+                    tint = muted,
+                )
+                Text(
+                    sectionLabel(ancestor.account.name[language]),
+                    modifier = Modifier.clickable { onOpenAccount(ancestor.account.key) }.padding(vertical = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
