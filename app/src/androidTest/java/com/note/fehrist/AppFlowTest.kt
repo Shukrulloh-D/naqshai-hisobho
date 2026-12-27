@@ -147,7 +147,8 @@ class AppFlowTest {
     fun favoritesFilterShowsEmptyStateAndToggles() {
         waitForText(ru.appTitle)
         compose.onNodeWithTag("search").performTextInput("10103")
-        waitForText("В банкоматах – национальная валюта")
+        // The full list has this account too: wait for the search result, not for the name.
+        waitForText(ru.foundCount(1))
         compose.onAllNodes(hasContentDescription(ru.addToFavorites)).onFirst().performClick()
         compose.onNodeWithText(ru.favorites).performClick()
         waitForText("В банкоматах – национальная валюта")

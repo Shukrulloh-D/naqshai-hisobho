@@ -102,7 +102,8 @@ class AccountCatalog(accounts: List<Account>) {
         index(domain)
     }
 
-    private fun index(domain: AccountDomain): SearchIndex = indexes.getOrPut(domain) { SearchIndex(entries(domain)) }
+    // computeIfAbsent: a search that starts during warm-up waits for the same index instead of building a second one.
+    private fun index(domain: AccountDomain): SearchIndex = indexes.computeIfAbsent(domain) { SearchIndex(entries(it)) }
 
     companion object {
         private val FOLD = mapOf(
