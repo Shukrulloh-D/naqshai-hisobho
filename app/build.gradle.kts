@@ -100,6 +100,7 @@ android {
 // DataQualityTest reads the bundled reference data directly.
 tasks.withType<Test>().configureEach {
     inputs.file("src/main/assets/accounts.json")
+    inputs.file("src/main/assets/entries.json")
 }
 
 dependencies {

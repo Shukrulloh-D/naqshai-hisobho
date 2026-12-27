@@ -37,11 +37,14 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -117,6 +120,7 @@ fun AccountListScreen(
     onOpenAccount: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenQuiz: () -> Unit,
+    onOpenEntries: () -> Unit,
     selectedKey: String? = null,
 ) {
     val strings = LocalStrings.current
@@ -201,6 +205,8 @@ fun AccountListScreen(
                 onlyFavorites = onlyFavorites,
                 onOnlyFavoritesChange = onOnlyFavoritesChange,
                 language = language,
+                // The entries are official only for enterprises (Order No. 41).
+                onOpenEntries = onOpenEntries.takeIf { domain == AccountDomain.BUSINESS },
             )
             if (!loading && (flat || section != null)) {
                 Text(
@@ -316,12 +322,29 @@ private fun FilterRow(
     onlyFavorites: Boolean,
     onOnlyFavoritesChange: (Boolean) -> Unit,
     language: AppLanguage,
+    onOpenEntries: (() -> Unit)?,
 ) {
     val strings = LocalStrings.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (onOpenEntries != null) {
+            item(key = "entries") {
+                AssistChip(
+                    onClick = onOpenEntries,
+                    label = { Text(strings.entries) },
+                    trailingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                        )
+                    },
+                    modifier = Modifier.testTag("open_entries"),
+                )
+            }
+        }
         item(key = "favorites") {
             FilterChip(
                 selected = onlyFavorites,
