@@ -23,8 +23,8 @@ android {
         applicationId = "tj.fehrist.hisobho"
         minSdk = 24
         targetSdk = 36
-        versionCode = 13
-        versionName = "7.3"
+        versionCode = 14
+        versionName = "8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Every UI test starts from a clean install: saved settings must not leak into the next one.

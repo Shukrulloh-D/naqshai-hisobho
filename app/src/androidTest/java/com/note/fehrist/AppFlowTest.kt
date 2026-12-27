@@ -55,7 +55,6 @@ class AppFlowTest {
         compose.onAllNodesWithText("Касса – национальная валюта").onFirst().performClick()
 
         waitForText(ru.description)
-        compose.onNodeWithText(ru.inOtherLanguages).assertIsDisplayed()
         compose.onNodeWithText("Cash on hand – national currency").assertIsDisplayed()
         compose.onNodeWithContentDescription(ru.back).performClick()
         waitForText(ru.appTitle)

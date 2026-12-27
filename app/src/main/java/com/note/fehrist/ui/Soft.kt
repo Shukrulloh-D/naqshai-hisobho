@@ -18,6 +18,7 @@ fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
+        shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
             contentColor = MaterialTheme.colorScheme.primary,
@@ -26,12 +27,15 @@ fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
     )
 }
 
-/** Icon buttons in top bars. */
+/** Icon buttons in top bars: plain icons, as on the web. */
 @Composable
 fun softIconColors(): IconButtonColors =
-    IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** Chips that are not selected; the selected look stays as it is unless given. */
+/** Filter chips: outlined, the selected one is light green. */
 @Composable
-fun softChipColors(): SelectableChipColors =
-    FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+fun softChipColors(): SelectableChipColors = FilterChipDefaults.filterChipColors(
+    labelColor = MaterialTheme.colorScheme.onSurface,
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
