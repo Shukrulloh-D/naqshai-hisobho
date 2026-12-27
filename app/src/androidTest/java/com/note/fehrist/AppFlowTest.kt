@@ -163,6 +163,18 @@ class AppFlowTest {
     }
 
     @Test
+    fun journalEntryOpensItsAccount() {
+        waitForText(ru.businessDomain)
+        compose.onNodeWithText(ru.businessDomain).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("open_entries")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("open_entries").performScrollTo().performClick()
+        compose.onNodeWithTag("entries_search").performTextInput("выплата зарплаты")
+        waitForText("Выплата зарплаты")
+        compose.onNodeWithText("10100").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription(ru.copy)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
     fun languageCanBeSwitchedInSettings() {
         waitForText(ru.appTitle)
         compose.onNodeWithContentDescription(ru.settings).performClick()

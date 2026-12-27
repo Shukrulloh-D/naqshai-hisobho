@@ -8,6 +8,7 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -73,7 +74,12 @@ class ScreenSizesTest {
         compose.onNodeWithTag("search").assertIsDisplayed()
         compose.onNodeWithTag("domains").assertIsDisplayed()
         compose.onAllNodesWithText("Касса – национальная валюта").onFirst().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText(ru.description)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("account_list")).fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        // The account is a LazyColumn too: with huge fonts the description starts below the fold.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(ru.description)).assertIsDisplayed()
     }
 
     @Test

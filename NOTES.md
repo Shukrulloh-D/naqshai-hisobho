@@ -41,8 +41,11 @@ python3 tools/check_data.py               # быстрая проверка acco
   - `ui/FehristApp.kt` — навигация (`list`, `account/{key}`, `settings`, `about`, `quiz`); на ширине ≥720dp — две панели (список + счет).
   - `ui/Strings.kt` — **все строки интерфейса** на TJ/RU/EN (не strings.xml); `APP_BRAND`.
   - `ui/list`, `ui/detail`, `ui/settings`, `ui/welcome` — экраны; `ui/theme/Theme.kt` — цвета (зеленый/золотой), масштаб шрифта.
+  - `data/JournalEntries.kt`, `ui/entries/EntriesScreen.kt` — «Проводки»: вход — чип в плане предприятий.
   - `ui/AppIcons.kt` — 2 иконки вместо тяжелого material-icons-extended.
 - `app/src/main/assets/accounts.json` — данные, одна запись на строку: `number`, `domain`, `name{tj,ru,en}`, `desc{tj,ru,en}`, `parent`.
+- `app/src/main/assets/entries.json` — 69 типовых проводок предприятий из указаний к №41, копия
+  `src/entities/journal-entry/entries.json` из веб-репозитория (правила отбора — в его README). Менять оба файла.
 - `app/src/test` — `AccountCatalogTest`, `StringsTest`, `DataQualityTest` (форматы номеров, переводы, опечатки, смешанные алфавиты, полнота планов), `QuizTest`.
 - `app/src/androidTest` — `AppFlowTest` (в т.ч. прохождение теста), `WelcomeTest`, `ScreenSizesTest` (320×568 + шрифт ×2, планшет 1280×800, альбомная).
 - `tools/` — импорт/чистка данных: `import_nbt.py`, `import_islamic.py`, `import_minfin.py`, `import_business.py`,

@@ -33,6 +33,7 @@ import com.note.fehrist.data.Settings
 import com.note.fehrist.quiz.QuizScreen
 import com.note.fehrist.quiz.QuizViewModel
 import com.note.fehrist.ui.detail.AccountDetailScreen
+import com.note.fehrist.ui.entries.EntriesScreen
 import com.note.fehrist.ui.list.AccountListScreen
 import com.note.fehrist.ui.settings.AboutScreen
 import com.note.fehrist.ui.settings.SettingsScreen
@@ -43,6 +44,7 @@ private object Routes {
     const val SETTINGS = "settings"
     const val ABOUT = "about"
     const val QUIZ = "quiz"
+    const val ENTRIES = "entries"
     const val DETAIL = "account/{key}"
     fun detail(key: String) = "account/$key"
 }
@@ -110,6 +112,7 @@ fun FehristApp(viewModel: MainViewModel, settings: Settings) {
                             onOpenAccount = ::openAccount,
                             onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
                             onOpenQuiz = { navController.navigate(Routes.QUIZ) { launchSingleTop = true } },
+                            onOpenEntries = { navController.navigate(Routes.ENTRIES) { launchSingleTop = true } },
                         )
                     }
                     if (!twoPane) {
@@ -173,6 +176,18 @@ fun FehristApp(viewModel: MainViewModel, settings: Settings) {
                     )
                 }
                 composable(Routes.ABOUT) { AboutScreen(onBack = ::back) }
+                composable(Routes.ENTRIES) {
+                    EntriesScreen(
+                        catalog = catalog,
+                        language = settings.language,
+                        onOpenAccount = { key ->
+                            openAccount(key)
+                            // On wide screens the account opens in the right pane of the list.
+                            if (twoPane) back()
+                        },
+                        onBack = ::back,
+                    )
+                }
                 composable(Routes.QUIZ) {
                     val quizViewModel: QuizViewModel = screenViewModel()
                     QuizScreen(
