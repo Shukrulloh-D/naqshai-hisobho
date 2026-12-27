@@ -2,6 +2,7 @@ package com.note.fehrist.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +42,12 @@ internal fun resolveDescription(entry: AccountCatalog.Entry, language: AppLangua
 
 /** The account's description inside another screen: in the quiz it is read without leaving the question. */
 @Composable
-internal fun AccountNote(entry: AccountCatalog.Entry, language: AppLanguage, modifier: Modifier = Modifier) {
+internal fun AccountNote(
+    entry: AccountCatalog.Entry,
+    language: AppLanguage,
+    modifier: Modifier = Modifier,
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
     val strings = LocalStrings.current
     val description = resolveDescription(entry, language)
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
@@ -54,6 +60,7 @@ internal fun AccountNote(entry: AccountCatalog.Entry, language: AppLanguage, mod
                 Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(description.text.ifBlank { strings.noDescription }, style = MaterialTheme.typography.bodyMedium)
+            extra()
         }
     }
 }
