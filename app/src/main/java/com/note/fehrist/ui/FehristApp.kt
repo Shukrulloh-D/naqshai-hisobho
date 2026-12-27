@@ -91,6 +91,8 @@ fun FehristApp(viewModel: MainViewModel, settings: Settings) {
                             loading = state.loading,
                             items = state.items,
                             searching = state.searching,
+                            marks = state.marks,
+                            elsewhere = state.elsewhere,
                             sections = state.sections,
                             section = section,
                             onSectionChange = viewModel::setSection,
