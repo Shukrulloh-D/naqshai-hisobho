@@ -73,7 +73,7 @@ class StoreScreenshots {
                 repo.setDomain(AccountDomain.CREDIT)
             }
             waitText(s.appTitle)
-            toList()
+            waitTag("account_list")
             shot("$code-1-list")
 
             compose.onNodeWithTag("search").performTextInput(query)
