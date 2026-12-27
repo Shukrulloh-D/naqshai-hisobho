@@ -168,6 +168,8 @@ class AppFlowTest {
         compose.onNodeWithText(ru.businessDomain).performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("open_entries")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("open_entries").performScrollTo().performClick()
+        // The list opens from its first topic.
+        waitForText("Товары")
         compose.onNodeWithTag("entries_search").performTextInput("выплата зарплаты")
         waitForText("Выплата зарплаты")
         compose.onNodeWithText("10100").performClick()

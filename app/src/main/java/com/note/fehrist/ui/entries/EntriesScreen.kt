@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -124,11 +125,14 @@ fun EntriesScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             )
+            // Before the entries are read there is only the source at the end, and the list would open scrolled to it.
+            if (topics.isEmpty()) return@Column
             LazyColumn(
+                state = rememberSaveable(query, saver = LazyListState.Saver) { LazyListState() },
                 modifier = Modifier.fillMaxSize().testTag("entries_list"),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             ) {
-                if (shown.isEmpty() && topics.isNotEmpty()) {
+                if (shown.isEmpty()) {
                     item(key = "empty") { Text(strings.nothingFound, Modifier.padding(vertical = 24.dp)) }
                 }
                 shown.forEach { topic ->
