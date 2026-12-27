@@ -48,6 +48,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - run: |
           sed -i 's/\["clearPackageData"\] = "true"/["clearPackageData"] = "false"/' app/build.gradle.kts
+          sed -i 's/"aosp-atd"/"aosp"/' app/build.gradle.kts  # у atd экран на снимке пустой
           ./gradlew :app:phoneDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Pandroid.testInstrumentationRunnerArguments.class=com.note.fehrist.StoreScreenshots
       - if: always()
         run: |
