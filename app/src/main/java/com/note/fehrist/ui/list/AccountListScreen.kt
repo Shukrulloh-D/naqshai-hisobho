@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,6 +76,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -83,9 +88,12 @@ import androidx.compose.ui.unit.dp
 import com.note.fehrist.data.AccountCatalog
 import com.note.fehrist.data.AccountDomain
 import com.note.fehrist.data.AppLanguage
+import com.note.fehrist.data.search.matchRanges
+import com.note.fehrist.data.search.matchReason
 import com.note.fehrist.ui.AppIcons
 import com.note.fehrist.ui.LocalStrings
 import com.note.fehrist.ui.SoftButton
+import com.note.fehrist.ui.detail.descriptionOf
 import com.note.fehrist.ui.softChipColors
 import com.note.fehrist.ui.softIconColors
 import com.note.fehrist.ui.theme.LocalHighlightColors
@@ -119,6 +127,8 @@ fun AccountListScreen(
     onOpenSettings: () -> Unit,
     onOpenQuiz: () -> Unit,
     selectedKey: String? = null,
+    marks: Set<String> = emptySet(),
+    elsewhere: Map<AccountDomain, Int> = emptyMap(),
 ) {
     val strings = LocalStrings.current
     val listState = rememberLazyListState()
@@ -218,7 +228,13 @@ fun AccountListScreen(
                     CircularProgressIndicator()
                 }
 
-                items.isEmpty() -> EmptyState(if (onlyFavorites && !searching) strings.noFavorites else strings.nothingFound)
+                items.isEmpty() -> EmptyState(if (onlyFavorites && !searching) strings.noFavorites else strings.nothingFound) {
+                    FoundElsewhere(
+                        elsewhere = elsewhere,
+                        domain = domain,
+                        onSelect = { if (it == domain) onSectionChange(null) else onDomainChange(it) },
+                    )
+                }
 
                 else -> LazyColumn(
                     state = listState,
@@ -261,6 +277,7 @@ fun AccountListScreen(
                             flat = flat,
                             isFavorite = entry.account.key in favorites,
                             selected = entry.account.key == selectedKey,
+                            marks = marks,
                             onToggleFavorite = { onToggleFavorite(entry.account.key) },
                             onClick = { onOpenAccount(entry.account.key) },
                         )
@@ -408,6 +425,7 @@ private fun AccountRow(
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
     selected: Boolean = false,
+    marks: Set<String> = emptySet(),
 ) {
     val strings = LocalStrings.current
     val account = entry.account
@@ -433,15 +451,20 @@ private fun AccountRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                account.name[language],
+                highlighted(account.name[language], marks),
                 style = if (isHeader) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isHeader || entry.children.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (flat && entry.parent != null) {
+            // Найдено не по названию — показываем, по чему именно; иначе группу, в которую входит счет.
+            val reason = remember(entry, language, marks) {
+                matchReason(entry, language, descriptionOf(account, language), marks)
+            }
+            val note = reason ?: entry.parent?.takeIf { flat }?.account?.name?.get(language)
+            if (note != null) {
                 Text(
-                    entry.parent.account.name[language],
+                    if (reason != null) highlighted(note, marks) else AnnotatedString(note),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
@@ -459,14 +482,49 @@ private fun AccountRow(
     }
 }
 
+/** Marks the words that matched the query. */
 @Composable
-private fun EmptyState(text: String) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+private fun highlighted(text: String, marks: Set<String>): AnnotatedString {
+    val color = MaterialTheme.colorScheme.secondaryContainer
+    return remember(text, marks, color) {
+        buildAnnotatedString {
+            append(text)
+            matchRanges(text, marks).forEach { addStyle(SpanStyle(background = color), it.first, it.last + 1) }
+        }
+    }
+}
+
+/** Nothing here, but the account is nearby: in the other sections of this chart or in another chart. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FoundElsewhere(elsewhere: Map<AccountDomain, Int>, domain: AccountDomain, onSelect: (AccountDomain) -> Unit) {
+    val strings = LocalStrings.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        elsewhere.forEach { (d, count) ->
+            FilterChip(
+                selected = false,
+                onClick = { onSelect(d) },
+                label = { Text("${if (d == domain) strings.allSections else strings.domainShort(d)} · $count") },
+                colors = softChipColors(),
+                modifier = Modifier.testTag("elsewhere_${d.code}"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(text: String, action: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
             text,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        action()
     }
 }

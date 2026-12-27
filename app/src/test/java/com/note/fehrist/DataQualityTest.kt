@@ -146,8 +146,8 @@ class DataQualityTest {
         val dangling = islamic.mapNotNull { it.account.parentNumber }.filter { it !in numbers }
         assertTrue("Unknown parents: $dangling", dangling.isEmpty())
         assertEquals(listOf("100000", "200000", "300000", "400000", "500000", "900000"), catalog.sections(AccountDomain.ISLAMIC).map { it.account.number })
-        assertTrue(catalog.search(AccountDomain.CREDIT, "мурабаха", AppLanguage.RU).isEmpty())
-        assertTrue(catalog.search(AccountDomain.ISLAMIC, "мурабаха", AppLanguage.RU).size > 100)
+        assertTrue(catalog.search(AccountDomain.CREDIT, "мурабаха", AppLanguage.RU).entries.isEmpty())
+        assertTrue(catalog.search(AccountDomain.ISLAMIC, "мурабаха", AppLanguage.RU).entries.size > 100)
         val explicit = setOf(AccountDomain.ISLAMIC, AccountDomain.BUSINESS)
         assertTrue(accounts.none { it.domain !in explicit && it.parentNumber != null })
     }

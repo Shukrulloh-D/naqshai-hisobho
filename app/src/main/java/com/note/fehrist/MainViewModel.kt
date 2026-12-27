@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,6 +29,10 @@ data class ListState(
     val loading: Boolean = true,
     val items: List<AccountCatalog.Entry> = emptyList(),
     val searching: Boolean = false,
+    /** Words to highlight in the found accounts. */
+    val marks: Set<String> = emptySet(),
+    /** Where else the query is found when [items] is empty: a chart → number of accounts. */
+    val elsewhere: Map<AccountDomain, Int> = emptyMap(),
     val sections: List<AccountCatalog.Entry> = emptyList(),
     val recent: List<AccountCatalog.Entry> = emptyList(),
 )
@@ -64,12 +70,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val listState: StateFlow<ListState> = combine(_catalog, settings, filter) { catalog, settings, f ->
         if (catalog == null || settings == null) return@combine ListState()
         val section = f.section?.takeIf { key -> catalog.find(key)?.account?.domain == settings.domain }
-        var items = catalog.search(settings.domain, f.query, settings.language, section)
+        val found = catalog.search(settings.domain, f.query, settings.language, section)
+        var items = found.entries
         if (f.onlyFavorites) items = items.filter { it.account.key in settings.favorites }
         ListState(
             loading = false,
             items = items,
             searching = f.query.isNotBlank(),
+            marks = found.marks,
+            elsewhere = if (items.isEmpty() && f.query.isNotBlank() && !f.onlyFavorites) {
+                catalog.domains
+                    .associateWith { catalog.search(it, f.query, settings.language).entries.size }
+                    .filterValues { it > 0 }
+            } else {
+                emptyMap()
+            },
             sections = catalog.sections(settings.domain),
             recent = settings.recent.mapNotNull { catalog.find(it) }.filter { it.account.domain == settings.domain },
         )
@@ -83,6 +98,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val json = application.assets.open("accounts.json").bufferedReader().use { it.readText() }
                 AccountCatalog(AccountCatalog.parse(json))
             }
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(_catalog.filterNotNull(), settings.filterNotNull()) { catalog, settings -> catalog to settings.domain }
+                .distinctUntilChanged()
+                .collect { (catalog, domain) -> catalog.warmUp(domain) }
         }
     }
 

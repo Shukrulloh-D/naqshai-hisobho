@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.note.fehrist.data.AppLanguage
 import com.note.fehrist.data.SettingsRepository
@@ -104,6 +105,17 @@ class AppFlowTest {
     }
 
     @Test
+    fun smartSearchForgivesTyposAndOffersAnotherChart() {
+        waitForText(ru.appTitle)
+        compose.onNodeWithTag("search").performTextInput("камандировка")
+        waitForText("Командировочные и транспортные расходы")
+        compose.onNodeWithTag("search").performTextReplacement("мурабаха")
+        waitForText(ru.nothingFound)
+        compose.onNodeWithTag("elsewhere_islamic").performClick()
+        waitForText("Финансирование по мурабаха")
+    }
+
+    @Test
     fun budgetChartIsAvailable() {
         waitForText(ru.budgetDomain)
         compose.onNodeWithText(ru.budgetDomain).performClick()
@@ -134,7 +146,8 @@ class AppFlowTest {
     fun favoritesFilterShowsEmptyStateAndToggles() {
         waitForText(ru.appTitle)
         compose.onNodeWithTag("search").performTextInput("10103")
-        waitForText("В банкоматах – национальная валюта")
+        // The full list has this account too: wait for the search result, not for the name.
+        waitForText(ru.foundCount(1))
         compose.onAllNodes(hasContentDescription(ru.addToFavorites)).onFirst().performClick()
         compose.onNodeWithText(ru.favorites).performClick()
         waitForText("В банкоматах – национальная валюта")
