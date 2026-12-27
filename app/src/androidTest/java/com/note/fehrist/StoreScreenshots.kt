@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
@@ -100,7 +101,7 @@ class StoreScreenshots {
             shot("$code-5-question")
             toList()
 
-            runBlocking { repo.setDomain(AccountDomain.BUSINESS) }
+            compose.onNodeWithText(s.businessDomain).performScrollTo().performClick()
             waitTag("open_entries")
             compose.onNodeWithTag("open_entries").performScrollTo().performClick()
             waitTag("entries_list")

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -343,7 +344,10 @@ private fun FilterRow(
     onOpenEntries: (() -> Unit)?,
 ) {
     val strings = LocalStrings.current
+    // The row keeps its place by item key, so a chip added in front would stay hidden on the left: start anew.
+    val rowState = rememberSaveable(onOpenEntries != null, saver = LazyListState.Saver) { LazyListState() }
     LazyRow(
+        state = rowState,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
